@@ -65,13 +65,34 @@ export function splitCommand(command: string): string[] {
  * `rm -rf / --no-preserve-root` (trailing tokens) but NOT `rm -rf /home/...`
  * (the `/` token must match exactly). The literal shell-glob `rm -rf /*`
  * therefore is NOT hard-denied here; it falls through to `ask`.
+ *
+ * Targets are LITERAL (root /, home ~, cwd ., parent ..) — wildcard-target
+ * forms like `rm -rf *` are intentionally NOT included because the prefix
+ * matcher treats trailing `*` as a wildcard that would over-block every
+ * `rm -rf <path>`; such glob-target deletes fall through to `ask`.
  */
 export const DANGER_RULES: Rule[] = [
+  // full root wipe
   ["rm -rf /", "deny"],
   ["rm -fr /", "deny"],
+  // home wipe
   ["rm -rf ~", "deny"],
   ["rm -fr ~", "deny"],
+  ["rm -rf ~/", "deny"],
+  ["rm -fr ~/", "deny"],
+  // current-directory wipe
+  ["rm -rf .", "deny"],
+  ["rm -fr .", "deny"],
+  ["rm -rf ./", "deny"],
+  ["rm -fr ./", "deny"],
+  // parent-directory wipe
+  ["rm -rf ..", "deny"],
+  ["rm -fr ..", "deny"],
+  ["rm -rf ../", "deny"],
+  ["rm -fr ../", "deny"],
+  // filesystem format
   ["mkfs*", "deny"],
+  // fork bomb
   [":(){ :|:& };:", "deny"],
 ];
 

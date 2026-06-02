@@ -49,6 +49,9 @@ test("DANGER_RULES catch catastrophes but never over-block legit absolute paths"
     "rm -rf /home/user/project/node_modules",
     "rm -rf /tmp/build-artifacts",
     "rm -rf ./dist",
+    "rm -rf ./node_modules",
+    "rm -rf ../sibling-project",
+    "rm -rf /home/user/project",
     "dd if=in.img of=out.img",
     "git push --force",
   ];
@@ -56,7 +59,20 @@ test("DANGER_RULES catch catastrophes but never over-block legit absolute paths"
     assert.ok(!DANGER_RULES.some(([p]) => matchCommandPrefix(cmd, p)), `${cmd} must NOT be danger-denied`);
   }
   // unambiguously catastrophic — must be danger-denied (matched against the full command)
-  const catastrophic = ["rm -rf /", "rm -fr /", "rm -rf ~", "rm -fr ~", "mkfs.ext4 /dev/sdb", ":(){ :|:& };:"];
+  const catastrophic = [
+    "rm -rf /",
+    "rm -fr /",
+    "rm -rf ~",
+    "rm -fr ~",
+    "rm -rf .",
+    "rm -fr .",
+    "rm -rf ./",
+    "rm -rf ..",
+    "rm -rf ../",
+    "rm -rf ~/",
+    "mkfs.ext4 /dev/sdb",
+    ":(){ :|:& };:",
+  ];
   for (const cmd of catastrophic) {
     assert.ok(DANGER_RULES.some(([p]) => matchCommandPrefix(cmd, p)), `${cmd} must be danger-denied`);
   }
