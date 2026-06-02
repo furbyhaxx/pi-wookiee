@@ -96,8 +96,14 @@ export function createShellTools(cwd: string, config: WookieeConfig, deps: Shell
         const code = await s.waitForExit(timeoutMs(p.timeout));
         return { content: [{ type: "text", text: code === null ? `[task ${taskId}] still running\n${s.outputText()}` : `[task ${taskId}] exit ${code}\n${s.outputText()}` }], details: { taskId, exitCode: code } };
       }
-      deps.notify({ kind: "wait-wake", text: `wait elapsed (${p.timeout ?? defTimeout})` });
-      return { content: [{ type: "text", text: `waited ${p.timeout ?? defTimeout}` }], details: { waited: true } };
+      // no task → schedule a wake after the timeout (re-invokes the agent later)
+      const delay = timeoutMs(p.timeout);
+      const timer = setTimeout(() => {
+        deps.notify({ kind: "wait-wake", text: `wait elapsed (${p.timeout ?? defTimeout})` });
+      }, delay);
+      // don't keep the process alive solely for this timer
+      if (typeof timer.unref === "function") timer.unref();
+      return { content: [{ type: "text", text: `scheduled wake in ${p.timeout ?? defTimeout}` }], details: { scheduled: true, delayMs: delay } };
     },
   };
 

@@ -58,3 +58,15 @@ test("shell monitor streams output lines via notify", async () => {
   assert.match(monitorText, /mline1/);
   assert.match(monitorText, /mline2/);
 });
+
+test("shell wait with no task schedules a deferred wake (returns immediately, fires later)", async () => {
+  const { byName, notes } = tools();
+  const before = Date.now();
+  const res = await byName.shell.execute("id", { type: "wait", command: "", timeout: "100ms", reason: "r" } as any, undefined, undefined, { cwd: process.cwd() } as any);
+  const elapsed = Date.now() - before;
+  assert.ok(elapsed < 80, `execute must return immediately, took ${elapsed}ms`);
+  assert.match(res.content.map((c: any) => c.text ?? "").join("\n"), /scheduled|wake/i);
+  assert.equal(notes.filter((n) => n.kind === "wait-wake").length, 0, "no wake before the delay");
+  await new Promise((r) => setTimeout(r, 220));
+  assert.ok(notes.some((n) => n.kind === "wait-wake"), "wake must fire after the delay");
+});
