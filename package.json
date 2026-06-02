@@ -4,10 +4,16 @@
   "version": "0.0.1",
   "type": "module",
   "description": "pi-wookiee: permission system + advanced tool suite + scoped YAML config for the pi coding agent",
-  "keywords": ["pi-package", "pi", "pi-coding-agent"],
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent"
+  ],
   "license": "MIT",
   "pi": {
-    "extensions": ["extensions/wookiee/index.ts"]
+    "extensions": [
+      "extensions/wookiee/index.ts"
+    ]
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -15,6 +21,7 @@
     "test": "npm run typecheck && npm run test:unit"
   },
   "dependencies": {
+    "minimatch": "^10.2.5",
     "yaml": "^2.8.3"
   },
   "devDependencies": {
