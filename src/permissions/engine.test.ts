@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { evaluateRules, decide } from "./engine.ts";
+import { defaultConfig } from "../config/index.ts";
+import type { WookieeConfig } from "../config/index.ts";
+
+function cfg(mut: (c: WookieeConfig) => void): WookieeConfig {
+  const c = defaultConfig();
+  mut(c);
+  return c;
+}
+
+const readTool = (c: WookieeConfig) => {
+  c.tools.file_read = {
+    enabled: true, read_only: true, matcher_param: "path", path_matcher_param: "path",
+    display: "collapsed", options: {},
+  };
+};
+const shellTool = (c: WookieeConfig) => {
+  c.tools.shell = { enabled: true, read_only: false, matcher_param: "command", path_matcher_param: "command", display: "collapsed", options: {} };
+};
+
+test("explicit path deny wins via most-restrictive", () => {
+  const c = cfg((x) => { readTool(x); x.permissions.rules.paths = [["/repo/**", "allow"], ["**/.env", "deny"]]; });
+  const ev = evaluateRules({ tool: "file_read", params: { path: "/repo/.env" }, cwd: "/repo" }, c);
+  assert.equal(ev.decision, "deny");
+});
+
+test("no matching rule defaults to ask", () => {
+  const c = cfg(readTool);
+  const ev = evaluateRules({ tool: "file_read", params: { path: "/x" }, cwd: "/" }, c);
+  assert.equal(ev.decision, "ask");
+});
+
+test("shell danger set denies rm -rf / even inside a compound command", () => {
+  const c = cfg(shellTool);
+  const ev = evaluateRules({ tool: "shell", params: { command: "echo hi && rm -rf /" }, cwd: "/" }, c);
+  assert.equal(ev.decision, "deny");
+});
+
+test("shell danger denies a fork bomb (full-command match survives splitting)", () => {
+  const c = cfg(shellTool);
+  const ev = evaluateRules({ tool: "shell", params: { command: ":(){ :|:& };:" }, cwd: "/" }, c);
+  assert.equal(ev.decision, "deny");
+});
+
+test("decide: explicit allow short-circuits (no judge, no prompt)", async () => {
+  const c = cfg((x) => { readTool(x); x.permissions.rules.paths = [["/**", "allow"]]; });
+  let judged = false, prompted = false;
+  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+    grants: { has: () => false, add: () => {} },
+    judge: async () => { judged = true; return { action: "suggest", reason: "" }; },
+    prompt: async () => { prompted = true; return { kind: "deny" }; },
+    hasUI: true,
+  });
+  assert.equal(out.decision, "allow");
+  assert.equal(out.source, "rule");
+  assert.ok(!judged && !prompted);
+});
+
+test("decide: ask → judge allow auto-resolves", async () => {
+  const c = cfg(readTool);
+  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+    grants: { has: () => false, add: () => {} },
+    judge: async () => ({ action: "allow", reason: "fine" }),
+    prompt: async () => { throw new Error("should not prompt"); },
+    hasUI: true,
+  });
+  assert.equal(out.decision, "allow");
+  assert.equal(out.source, "judge");
+});
+
+test("decide: ask → judge suggest → user prompt (allow once records grant)", async () => {
+  const c = cfg(readTool);
+  const added: string[] = [];
+  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+    grants: { has: () => false, add: (k) => added.push(k) },
+    judge: async () => ({ action: "suggest", suggestion: "allow", reason: "maybe" }),
+    prompt: async () => ({ kind: "allow-once" }),
+    hasUI: true,
+  });
+  assert.equal(out.decision, "allow");
+  assert.equal(out.source, "user");
+  assert.equal(added.length, 1);
+});
+
+test("decide: existing allow-once grant short-circuits the prompt", async () => {
+  const c = cfg(readTool);
+  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+    grants: { has: () => true, add: () => {} },
+    judge: async () => { throw new Error("should not judge"); },
+    prompt: async () => { throw new Error("should not prompt"); },
+    hasUI: true,
+  });
+  assert.equal(out.decision, "allow");
+  assert.equal(out.source, "grant");
+});
+
+test("decide: no UI + judge suggest → deny with reason", async () => {
+  const c = cfg(readTool);
+  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+    grants: { has: () => false, add: () => {} },
+    judge: async () => ({ action: "suggest", reason: "unsure" }),
+    prompt: async () => { throw new Error("no ui"); },
+    hasUI: false,
+  });
+  assert.equal(out.decision, "deny");
+  assert.equal(out.source, "no-ui");
+});
+
+test("decide: disabled tool is denied", async () => {
+  const c = cfg((x) => { readTool(x); x.tools.file_read.enabled = false; });
+  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+    grants: { has: () => false, add: () => {} }, judge: async () => ({ action: "allow", reason: "" }),
+    prompt: async () => ({ kind: "deny" }), hasUI: true,
+  });
+  assert.equal(out.decision, "deny");
+  assert.equal(out.source, "disabled");
+});
