@@ -74,7 +74,7 @@ function validateTool(name: string, raw: Record<string, unknown>, diags: Diagnos
 
   if (raw.options !== undefined) {
     if (typeof raw.options === "object" && raw.options !== null && !Array.isArray(raw.options)) {
-      tool.options = raw.options as Record<string, unknown>;
+      tool.options = structuredClone(raw.options) as Record<string, unknown>;
       const validator = getToolOptionsValidator(name);
       if (validator) {
         for (const err of validator(tool.options)) {
@@ -111,6 +111,14 @@ export function validateConfig(raw: RawConfig, diagnostics: Diagnostic[]): Wooki
     }
     if (raw.permissions.rules) {
       for (const [category, rawRules] of Object.entries(raw.permissions.rules)) {
+        if (!Array.isArray(rawRules)) {
+          diagnostics.push({
+            level: "warning",
+            path: `permissions.rules.${category}`,
+            message: "expected an array of rules; ignoring",
+          });
+          continue;
+        }
         const valid: Rule[] = [];
         rawRules.forEach(([pattern, decision], i) => {
           if (typeof pattern !== "string" || !isDecision(decision)) {

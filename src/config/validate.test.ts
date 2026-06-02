@@ -59,3 +59,47 @@ test("unknown tool option warns when a tool registered a validator", () => {
   assert.ok(diags.some((d) => d.message.includes("unknown option: bogus")));
   resetToolOptionsSchemas();
 });
+
+test("fail-open: every non-exact decision value is dropped", () => {
+  const probes = ["alloww", "ALLOW", " allow", true, 1, null, {}, ["allow"]];
+  for (const decision of probes) {
+    const diags: Diagnostic[] = [];
+    const cfg = validateConfig(
+      { permissions: { rules: { paths: [["p", decision as any]] } } },
+      diags,
+    );
+    assert.deepEqual(cfg.permissions.rules.paths, [], `decision ${JSON.stringify(decision)} must be dropped`);
+    assert.ok(diags.length >= 1);
+  }
+});
+
+test("fail-open: non-string patterns are dropped", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig(
+    { permissions: { rules: { paths: [[42 as any, "allow"], [null as any, "allow"]] } } },
+    diags,
+  );
+  assert.deepEqual(cfg.permissions.rules.paths, []);
+});
+
+test("asBool does not truthy-coerce string 'false' or 'true'", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ tools: { read: { enabled: "false" as any } } }, diags);
+  assert.equal(cfg.tools.read.enabled, true); // falls back to default, not coerced from "false"
+  assert.ok(diags.some((d) => d.path === "tools.read.enabled"));
+});
+
+test("non-array rule category warns and recovers (no throw)", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ permissions: { rules: { paths: null as any } } }, diags);
+  assert.deepEqual(cfg.permissions.rules.paths, []); // default preserved
+  assert.ok(diags.some((d) => d.path === "permissions.rules.paths"));
+});
+
+test("validated options is a clone, not an alias of input", () => {
+  const diags: Diagnostic[] = [];
+  const input = { tools: { read: { options: { limit: { max_lines: 1 } } } } };
+  const cfg = validateConfig(input, diags);
+  (input.tools.read.options.limit as any).max_lines = 999;
+  assert.equal((cfg.tools.read.options.limit as any).max_lines, 1);
+});
