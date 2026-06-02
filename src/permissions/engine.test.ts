@@ -20,6 +20,25 @@ const shellTool = (c: WookieeConfig) => {
   c.tools.shell = { enabled: true, read_only: false, matcher_param: "command", path_matcher_param: "command", display: "collapsed", options: {} };
 };
 
+test("relative './**' pattern matches files under cwd (pattern anchored to cwd)", () => {
+  const c = cfg((x) => { readTool(x); x.permissions.rules.paths = [["./**", "allow"]]; });
+  const ev = evaluateRules({ tool: "file_read", params: { path: "src/a.ts" }, cwd: "/proj" }, c);
+  assert.equal(ev.decision, "allow");
+  // a file outside cwd is NOT matched by './**'
+  const ev2 = evaluateRules({ tool: "file_read", params: { path: "/etc/passwd" }, cwd: "/proj" }, c);
+  assert.equal(ev2.decision, "ask");
+});
+
+test("'~/.env' deny matches the real home .env; bare '**/.env' still matches anywhere", async () => {
+  const home = (await import("node:os")).homedir();
+  const c = cfg((x) => { readTool(x); x.permissions.rules.paths = [["~/**", "allow"], ["~/.env", "deny"]]; });
+  const ev = evaluateRules({ tool: "file_read", params: { path: `${home}/.env` }, cwd: "/proj" }, c);
+  assert.equal(ev.decision, "deny");
+  const c2 = cfg((x) => { readTool(x); x.permissions.rules.paths = [["**/.env", "deny"]]; });
+  const ev2 = evaluateRules({ tool: "file_read", params: { path: `${home}/.env` }, cwd: "/proj" }, c2);
+  assert.equal(ev2.decision, "deny");
+});
+
 test("explicit path deny wins via most-restrictive", () => {
   const c = cfg((x) => { readTool(x); x.permissions.rules.paths = [["/repo/**", "allow"], ["**/.env", "deny"]]; });
   const ev = evaluateRules({ tool: "file_read", params: { path: "/repo/.env" }, cwd: "/repo" }, c);

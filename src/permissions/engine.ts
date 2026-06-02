@@ -14,10 +14,26 @@ function expandPath(value: string, cwd: string): string {
   return isAbsolute(v) ? v : resolve(cwd, v);
 }
 
-function matchPathCategory(rules: Array<[string, Decision]>, absPath: string): { decision: Decision; pattern: string } | undefined {
+/**
+ * Normalize a path RULE pattern so it can match the absolute path we test against.
+ * Paths are matched as absolute, so a relative ("./**") or "~"-based pattern must be
+ * anchored too: expand "~", resolve "./" / "../" / bare-relative patterns against cwd.
+ * Absolute patterns ("/tmp/**") and bare globs ("**\/.env", "*.ts") are left as-is so
+ * they keep matching anywhere.
+ */
+function normalizePattern(pattern: string, cwd: string): string {
+  if (pattern === "~") return homedir();
+  if (pattern.startsWith("~/")) return `${homedir()}/${pattern.slice(2)}`;
+  if (pattern.startsWith("/") || pattern.startsWith("*")) return pattern;
+  // "./x", "../x", or bare-relative "x" → anchor to cwd
+  return resolve(cwd, pattern);
+}
+
+function matchPathCategory(rules: Array<[string, Decision]>, absPath: string, cwd: string): { decision: Decision; pattern: string } | undefined {
   let hit: { decision: Decision; pattern: string } | undefined;
   for (const [pattern, decision] of rules) {
-    if (matchGlob(absPath, pattern)) hit = { decision, pattern };
+    // normalize for matching, but report the ORIGINAL pattern in the trace
+    if (matchGlob(absPath, normalizePattern(pattern, cwd))) hit = { decision, pattern };
   }
   return hit;
 }
@@ -40,7 +56,7 @@ export function evaluateRules(req: PermissionRequest, config: WookieeConfig): Ev
     const pathRules = config.permissions.rules.paths ?? [];
     for (const raw of resolveParamValues(req.params, tool.path_matcher_param)) {
       const abs = expandPath(raw, req.cwd);
-      const hit = matchPathCategory(pathRules, abs);
+      const hit = matchPathCategory(pathRules, abs, req.cwd);
       if (hit) { traces.push({ category: "paths", pattern: hit.pattern, decision: hit.decision, value: abs }); decisions.push(hit.decision); }
     }
   }
@@ -64,7 +80,7 @@ export function evaluateRules(req: PermissionRequest, config: WookieeConfig): Ev
             if (tok.startsWith("-")) continue;
             if (tok.includes("/") || tok.startsWith("~")) {
               const abs = expandPath(tok, req.cwd);
-              const ph = matchPathCategory(pathRules, abs);
+              const ph = matchPathCategory(pathRules, abs, req.cwd);
               if (ph) { traces.push({ category: "paths", pattern: ph.pattern, decision: ph.decision, value: abs }); decisions.push(ph.decision); }
             }
           }
