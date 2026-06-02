@@ -117,3 +117,22 @@ test("decide: disabled tool is denied", async () => {
   assert.equal(out.decision, "deny");
   assert.equal(out.source, "disabled");
 });
+
+test("decide: allow-always records a grant and calls onAllowAlways with (category, pattern)", async () => {
+  const c = cfg((x) => {
+    x.tools.shell = { enabled: true, read_only: false, matcher_param: "command", path_matcher_param: null, display: "collapsed", options: {} };
+  });
+  const added: string[] = [];
+  const always: Array<[string, string]> = [];
+  const out = await decide({ tool: "shell", params: { command: "git push origin main" }, cwd: "/" }, c, {
+    grants: { has: () => false, add: (k) => added.push(k) },
+    judge: async () => ({ action: "suggest", reason: "" }),
+    prompt: async () => ({ kind: "allow-always", category: "shell", pattern: "git push *" }),
+    hasUI: true,
+    onAllowAlways: async (category, pattern) => { always.push([category, pattern]); },
+  });
+  assert.equal(out.decision, "allow");
+  assert.equal(out.source, "user");
+  assert.equal(added.length, 1);
+  assert.deepEqual(always, [["shell", "git push *"]]);
+});
