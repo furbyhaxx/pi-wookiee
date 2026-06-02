@@ -29,7 +29,15 @@ function loadPty(): any | null {
 export function isPtyAvailable(): boolean { return loadPty() !== null; }
 
 export function spawnChild(opts: SpawnOptions): SpawnedChild {
+  // node-pty (precompiled) is a REQUIRED dependency; PTY sessions must use it.
+  // tty=false (e.g. oneshot) intentionally uses plain pipes — no PTY needed there.
   const pty = opts.tty ? loadPty() : null;
+  if (opts.tty && !pty) {
+    throw new Error(
+      "node-pty-prebuilt-multiarch is required for PTY (tty) sessions but failed to load. " +
+        "It ships precompiled binaries — reinstall dependencies (npm install).",
+    );
+  }
   if (pty) {
     const child = pty.spawn("bash", ["-lc", opts.command], { name: "xterm-256color", cols: 120, rows: 30, cwd: opts.cwd, env: opts.env });
     let exited = false;
