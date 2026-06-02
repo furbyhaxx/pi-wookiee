@@ -1,13 +1,17 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createConfigStore, type ConfigStore } from "../../src/config/index.ts";
 import { installPermissionEngine } from "../../src/permissions/index.ts";
+import { installToolSuite } from "../../src/tools/index.ts";
+import { aliasToolKeys } from "../../src/tools/registry.ts";
 
 export default function wookiee(pi: ExtensionAPI): void {
   const store: ConfigStore = createConfigStore();
   installPermissionEngine(pi, store);
+  installToolSuite(pi, store);
 
   async function loadAndReport(ctx: ExtensionContext): Promise<void> {
     const { diagnostics, sources } = await store.load(ctx.cwd);
+    aliasToolKeys(store.get());
     for (const d of diagnostics) {
       const where = d.scope ? `${d.scope}:` : "";
       const msg = `wookiee config: ${where}${d.path} — ${d.message}`;
