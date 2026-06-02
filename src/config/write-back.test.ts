@@ -50,3 +50,14 @@ test("is idempotent: identical pattern->decision is not duplicated", async () =>
   assert.equal(occurrences, 1);
   rmSync(cwd, { recursive: true, force: true });
 });
+
+test("re-granting a pattern with a different decision updates in place (no duplicate)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "wookiee-wb-"));
+  await appendPermissionRule({ cwd, category: "shell", pattern: "rm *", decision: "ask" });
+  await appendPermissionRule({ cwd, category: "shell", pattern: "rm *", decision: "allow" });
+  const text = readFileSync(join(cwd, ".pi", "settings.yaml"), "utf8");
+  const lines = text.split("\n").filter((l) => l.includes("rm *"));
+  assert.equal(lines.length, 1, "pattern must appear exactly once");
+  assert.match(lines[0], /rm \*.*:\s*allow/, "decision must be updated to the latest grant");
+  rmSync(cwd, { recursive: true, force: true });
+});
