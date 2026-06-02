@@ -33,7 +33,13 @@ export function matchCommandPrefix(command: string, pattern: string): boolean {
 
 const SPLIT_RE = /\s*(?:&&|\|\||[|;\n])\s*/;
 
-/** Split a compound command into segments on shell operators. */
+/**
+ * Split a compound command into segments on shell operators.
+ *
+ * Known limitation: does not parse quotes/subshells — operators inside quotes
+ * (e.g. `echo "a && b"`) are split. The engine errs conservatively (over-split
+ * → over-checked against rules), so this cannot cause an under-block.
+ */
 export function splitCommand(command: string): string[] {
   return command
     .split(SPLIT_RE)
@@ -41,15 +47,31 @@ export function splitCommand(command: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-/** Built-in always-deny dangerous command patterns (config-overridable). */
+/**
+ * Built-in catastrophic-command denials — a HARD FLOOR.
+ *
+ * Intentionally NARROW: only commands with no legitimate development use
+ * (full root/home wipe, filesystem format, fork bomb). They are deliberately
+ * precise so they never block legitimate absolute-path operations like
+ * `rm -rf /home/user/project/node_modules` — broader/ambiguous deletes fall
+ * through to the default `ask` (judge or user prompt), never to `allow`.
+ *
+ * These are NOT user-overridable: they combine via most-restrictive, so a
+ * `deny` always wins. That is intentional for this tiny set of unambiguously
+ * destructive commands. (This refines the spec's "config-overridable" note:
+ * the hard floor is fixed; everything else is fully config-driven.)
+ *
+ * Note on prefix semantics: `"rm -rf /"` matches `rm -rf /` and
+ * `rm -rf / --no-preserve-root` (trailing tokens) but NOT `rm -rf /home/...`
+ * (the `/` token must match exactly). The literal shell-glob `rm -rf /*`
+ * therefore is NOT hard-denied here; it falls through to `ask`.
+ */
 export const DANGER_RULES: Rule[] = [
   ["rm -rf /", "deny"],
-  ["rm -rf /*", "deny"],
   ["rm -fr /", "deny"],
   ["rm -rf ~", "deny"],
-  ["rm -rf ~/*", "deny"],
+  ["rm -fr ~", "deny"],
   ["mkfs*", "deny"],
-  ["dd *", "deny"],
   [":(){ :|:& };:", "deny"],
 ];
 

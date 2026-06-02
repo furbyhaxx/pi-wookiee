@@ -42,3 +42,22 @@ test("mostRestrictive: deny > ask > allow; default ask on empty", () => {
   assert.equal(mostRestrictive(["allow", "allow"]), "allow");
   assert.equal(mostRestrictive([]), "ask");
 });
+
+test("DANGER_RULES catch catastrophes but never over-block legit absolute paths", () => {
+  // legitimate commands an agent routinely runs — must NOT be danger-denied
+  const legit = [
+    "rm -rf /home/user/project/node_modules",
+    "rm -rf /tmp/build-artifacts",
+    "rm -rf ./dist",
+    "dd if=in.img of=out.img",
+    "git push --force",
+  ];
+  for (const cmd of legit) {
+    assert.ok(!DANGER_RULES.some(([p]) => matchCommandPrefix(cmd, p)), `${cmd} must NOT be danger-denied`);
+  }
+  // unambiguously catastrophic — must be danger-denied (matched against the full command)
+  const catastrophic = ["rm -rf /", "rm -fr /", "rm -rf ~", "rm -fr ~", "mkfs.ext4 /dev/sdb", ":(){ :|:& };:"];
+  for (const cmd of catastrophic) {
+    assert.ok(DANGER_RULES.some(([p]) => matchCommandPrefix(cmd, p)), `${cmd} must be danger-denied`);
+  }
+});
