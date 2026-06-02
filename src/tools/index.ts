@@ -9,6 +9,7 @@ import { createShellTools, type ShellNotice } from "./shell/shell-tools.ts";
 import { SessionStore } from "./shell/runtime/store.ts";
 import { registerTasksCommand } from "./shell/tasks-command.ts";
 import { registerToolOptionsSchemas } from "./options-schemas.ts";
+import { makeRenderCall, makeRenderResult } from "./display.ts";
 
 export function installToolSuite(pi: ExtensionAPI, configStore: ConfigStore): void {
   registerToolOptionsSchemas();
@@ -32,7 +33,16 @@ export function installToolSuite(pi: ExtensionAPI, configStore: ConfigStore): vo
     for (const def of defs) {
       const cfgKey = Object.keys(CONFIG_KEY_TO_TOOL).find((k) => CONFIG_KEY_TO_TOOL[k] === def.name);
       const enabled = cfgKey ? (config.tools[cfgKey]?.enabled !== false && config.tools[def.name]?.enabled !== false) : true;
-      if (enabled && !registered.has(def.name)) { pi.registerTool(def as any); registered.add(def.name); }
+      if (enabled && !registered.has(def.name)) {
+        const tcfg = cfgKey ? config.tools[cfgKey] ?? config.tools[def.name] : config.tools[def.name];
+        if (tcfg?.matcher_param) {
+          const dc = { tool: def.name, matcherParam: tcfg.matcher_param, formater: tcfg.formater, display: tcfg.display ?? "collapsed" };
+          (def as any).renderCall = makeRenderCall(dc);
+          (def as any).renderResult = makeRenderResult(dc);
+        }
+        pi.registerTool(def as any);
+        registered.add(def.name);
+      }
     }
     const active = pi.getActiveTools().filter((n) => !(BUILTIN_TOOL_NAMES as readonly string[]).includes(n));
     for (const def of defs) if (registered.has(def.name) && !active.includes(def.name)) active.push(def.name);
