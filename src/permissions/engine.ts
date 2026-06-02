@@ -52,7 +52,9 @@ export function evaluateRules(req: PermissionRequest, config: WookieeConfig): Ev
   const decisions: Decision[] = [];
   if (!tool) return { decision: "ask", traces };
 
-  if (tool.path_matcher_param) {
+  // Generic path matching: the param value IS a path. NOT for shell — a command
+  // string is not a path; the shell branch below extracts real paths from its tokens.
+  if (tool.path_matcher_param && req.tool !== "shell") {
     const pathRules = config.permissions.rules.paths ?? [];
     for (const raw of resolveParamValues(req.params, tool.path_matcher_param)) {
       const abs = expandPath(raw, req.cwd);

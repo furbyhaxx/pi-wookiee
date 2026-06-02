@@ -57,6 +57,18 @@ test("shell danger set denies rm -rf / even inside a compound command", () => {
   assert.equal(ev.decision, "deny");
 });
 
+test("shell does NOT treat its command string as a path (echo hi with ./** allow stays ask)", () => {
+  // regression: shell path_matcher_param=command must not match the whole command
+  // against path rules; only real path tokens are extracted.
+  const c = cfg((x) => { shellTool(x); x.permissions.rules.paths = [["./**", "allow"]]; });
+  const ev = evaluateRules({ tool: "shell", params: { command: "echo hi" }, cwd: "/proj" }, c);
+  assert.equal(ev.decision, "ask");
+  // but a real path token IN the command is still caught by path rules:
+  const c2 = cfg((x) => { shellTool(x); x.permissions.rules.paths = [["**/.secret", "deny"]]; });
+  const ev2 = evaluateRules({ tool: "shell", params: { command: "cat ./dir/.secret" }, cwd: "/proj" }, c2);
+  assert.equal(ev2.decision, "deny");
+});
+
 test("shell danger denies a fork bomb (full-command match survives splitting)", () => {
   const c = cfg(shellTool);
   const ev = evaluateRules({ tool: "shell", params: { command: ":(){ :|:& };:" }, cwd: "/" }, c);
