@@ -39,7 +39,7 @@ async function readScope(
   } catch (err: any) {
     if (err && err.code === "ENOENT") return { raw: undefined, existed: false };
     diagnostics.push({ level: "warning", scope, path, message: `could not read settings.yaml: ${err?.message ?? err}` });
-    return { raw: undefined, existed: false };
+    return { raw: undefined, existed: true };
   }
   try {
     return { raw: parseYaml(text), existed: true };
