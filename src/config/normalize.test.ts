@@ -50,3 +50,45 @@ test("empty / null input is an empty config", () => {
   assert.deepEqual(normalizeScope(null, "global", diags), {});
   assert.equal(diags.length, 0);
 });
+
+test("sequence form of rules is accepted (pairs and single-key objects)", () => {
+  const diags: Diagnostic[] = [];
+  const raw = normalizeScope(
+    {
+      permissions: {
+        rules: {
+          paths: [["./**", "allow"], { "~/.env": "deny" }],
+        },
+      },
+    },
+    "global",
+    diags,
+  );
+  assert.deepEqual(raw.permissions?.rules?.paths, [
+    ["./**", "allow"],
+    ["~/.env", "deny"],
+  ]);
+  assert.equal(diags.length, 0);
+});
+
+test("non-object tool entry yields a scoped diagnostic and is skipped", () => {
+  const diags: Diagnostic[] = [];
+  const raw = normalizeScope({ tools: { read: "nope" } }, "project", diags);
+  assert.deepEqual(raw.tools, {});
+  assert.ok(diags.some((d) => d.path === "tools.read" && d.scope === "project"));
+});
+
+test("malformed permissions.rules / llm_judge emit warnings", () => {
+  const diags: Diagnostic[] = [];
+  normalizeScope({ permissions: { rules: [1, 2], llm_judge: true } }, "global", diags);
+  assert.ok(diags.some((d) => d.path === "permissions.rules"));
+  assert.ok(diags.some((d) => d.path === "permissions.llm_judge"));
+});
+
+test("deep clone: mutating normalized tool options does not affect the input", () => {
+  const diags: Diagnostic[] = [];
+  const input = { tools: { read: { options: { limit: { max_lines: 10 } } } } };
+  const raw = normalizeScope(input, "global", diags);
+  (raw.tools!.read as any).options.limit.max_lines = 999;
+  assert.equal((input.tools.read.options.limit as any).max_lines, 10);
+});

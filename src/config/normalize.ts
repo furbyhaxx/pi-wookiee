@@ -47,6 +47,13 @@ export function normalizeScope(raw: unknown, scope: Scope, diagnostics: Diagnost
     out.permissions = {};
     if (isPlainObject(perms.llm_judge)) {
       out.permissions.llm_judge = { ...perms.llm_judge };
+    } else if (perms.llm_judge !== undefined) {
+      diagnostics.push({
+        level: "warning",
+        scope,
+        path: "permissions.llm_judge",
+        message: "`permissions.llm_judge` must be a mapping; ignoring",
+      });
     }
     if (isPlainObject(perms.rules)) {
       const rules: Record<string, RawRule[]> = {};
@@ -54,6 +61,13 @@ export function normalizeScope(raw: unknown, scope: Scope, diagnostics: Diagnost
         rules[category] = normalizeRuleCategory(value);
       }
       out.permissions.rules = rules;
+    } else if (perms.rules !== undefined) {
+      diagnostics.push({
+        level: "warning",
+        scope,
+        path: "permissions.rules",
+        message: "`permissions.rules` must be a mapping; ignoring",
+      });
     }
   } else if (raw.permissions !== undefined) {
     diagnostics.push({
@@ -67,7 +81,7 @@ export function normalizeScope(raw: unknown, scope: Scope, diagnostics: Diagnost
   if (isPlainObject(raw.tools)) {
     const tools: Record<string, Record<string, unknown>> = {};
     for (const [name, cfg] of Object.entries(raw.tools)) {
-      if (isPlainObject(cfg)) tools[name] = { ...cfg };
+      if (isPlainObject(cfg)) tools[name] = structuredClone(cfg);
       else
         diagnostics.push({
           level: "warning",
