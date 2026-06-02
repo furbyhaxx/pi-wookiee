@@ -49,3 +49,12 @@ test("shell_write sends stdin to a background session", async () => {
   assert.match(text, /ping/);
   byName.shells.execute("id4", { action: "stop", session_id: taskId, reason: "r" } as any, undefined, undefined, {} as any);
 });
+
+test("shell monitor streams output lines via notify", async () => {
+  const { byName, notes } = tools();
+  await byName.shell.execute("id", { type: "monitor", command: "printf 'mline1\\nmline2\\n'", reason: "r", tty: false } as any, undefined, undefined, { cwd: process.cwd() } as any);
+  await new Promise((r) => setTimeout(r, 300));
+  const monitorText = notes.filter((n) => n.kind === "monitor-line").map((n) => n.text).join("\n");
+  assert.match(monitorText, /mline1/);
+  assert.match(monitorText, /mline2/);
+});

@@ -9,6 +9,7 @@ export class ExecSession {
   private exited = false;
   private exitCode: number | null = null;
   private exitWaiters: Array<(code: number | null) => void> = [];
+  private dataHandlers: Array<(chunk: Buffer) => void> = [];
   readonly startedAt = Date.now();
   constructor(public readonly id: number, private readonly opts: SpawnOptions) {}
 
@@ -20,7 +21,7 @@ export class ExecSession {
 
   start(): void {
     this.child = spawnChild(this.opts);
-    this.child.onData((chunk) => this.buf.push(chunk));
+    this.child.onData((chunk) => { this.buf.push(chunk); for (const h of this.dataHandlers) h(chunk); });
     this.child.onExit((code) => {
       this.exited = true;
       this.exitCode = code;
@@ -28,6 +29,9 @@ export class ExecSession {
       this.exitWaiters = [];
     });
   }
+
+  /** Subscribe to raw output chunks (in addition to internal buffering). */
+  onData(handler: (chunk: Buffer) => void): void { this.dataHandlers.push(handler); }
 
   write(data: string): boolean { return this.child?.write(data) ?? false; }
   outputText(): string { return this.buf.text(); }

@@ -17,3 +17,14 @@ test("ExecSession reports running then not running", async () => {
   await s.waitForExit(5000);
   assert.equal(s.hasExited, true);
 });
+
+test("ExecSession onData delivers chunks to registered handler", async () => {
+  const s = new ExecSession(3, { command: "printf 'x\\ny\\n'", cwd: process.cwd(), env: process.env, tty: false });
+  const chunks: Buffer[] = [];
+  s.onData((chunk) => chunks.push(chunk));
+  s.start();
+  await s.waitForExit(5000);
+  const joined = Buffer.concat(chunks).toString("utf8");
+  assert.match(joined, /x/);
+  assert.match(joined, /y/);
+});

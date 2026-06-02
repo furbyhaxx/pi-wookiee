@@ -7,6 +7,7 @@ import { withReason, stripReason } from "../reason.ts";
 import { ExecSession } from "./runtime/session.ts";
 import { escalateKill } from "./runtime/escalate.ts";
 import { SessionStore } from "./runtime/store.ts";
+import { MonitorStream } from "./monitor.ts";
 
 export interface ShellNotice { kind: "background-exit" | "monitor-line" | "wait-wake"; taskId?: number; text: string; }
 export interface ShellDeps { store: SessionStore; notify: (n: ShellNotice) => void; }
@@ -69,6 +70,20 @@ export function createShellTools(cwd: string, config: WookieeConfig, deps: Shell
         if (kind === "background") {
           void session.waitForExit(timeoutMs(maxTimeout)).then((code) => {
             deps.notify({ kind: "background-exit", taskId: session.id, text: `[task ${session.id}] exited ${code}\n${session.outputText().slice(-2000)}` });
+          });
+        }
+        if (kind === "monitor") {
+          const stream = new MonitorStream();
+          session.onData((chunk) => {
+            const lines = stream.feed(chunk);
+            if (lines.length) {
+              deps.notify({ kind: "monitor-line", taskId: session.id, text: lines.map((l) => `[monitor ${session.id}] ${l}`).join("\n") });
+            }
+            if (stream.flooded) {
+              deps.notify({ kind: "monitor-line", taskId: session.id, text: `[monitor ${session.id}] output flooded — auto-stopping` });
+              session.kill("SIGTERM");
+              deps.store.remove(session.id);
+            }
           });
         }
         return { content: [{ type: "text", text: `[task ${session.id}] started (${kind}). Use shells(action=output, session_id=${session.id}) or wait.` }], details: { taskId: session.id, kind } };
