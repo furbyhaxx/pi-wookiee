@@ -47,3 +47,15 @@ test("throws when oldText occurs more than once", async () => {
   );
   rmSync(cwd, { recursive: true, force: true });
 });
+
+test("multiple edits to the SAME file apply sequentially (each matched against the prior result)", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "wk-edit-"));
+  writeFileSync(join(cwd, "c.txt"), "alpha beta gamma\n");
+  const tool = createFileEditTool(cwd, defaultConfig());
+  await tool.execute("id", { reason: "seq", edits: [
+    { path: "c.txt", oldText: "alpha", newText: "A" },
+    { path: "c.txt", oldText: "gamma", newText: "G" },
+  ] } as any, undefined, undefined, { cwd } as any);
+  assert.equal(readFileSync(join(cwd, "c.txt"), "utf8"), "A beta G\n");
+  rmSync(cwd, { recursive: true, force: true });
+});
