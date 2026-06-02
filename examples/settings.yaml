@@ -1,0 +1,150 @@
+
+# NOTE: our permission system extension must expose an event bus (https://github.com/earendil-works/pi/blob/main/packages/coding-agent/examples/extensions/event-bus.ts) that allows other extensions to submit permission requests, other extensions are also required to report on start that they make use of the permission system and for which tools, if they do not do that, our permission system assumes they are not handling it and takes over.
+
+# permissions
+# evaluated from top to bottom, last match wins
+# default when nothing matches is `ask` -> ask user
+# user gets an interactive prompt which allows him to choose between: allow once, allow always, deny(reason?: string)
+# allow always saves the pattern to ./.pi/settings.yaml
+# allow once only saves it for the current session
+permissions:
+  # automatic llm judging of permission requests
+  # the judge decides between: allow, deny(reason: string), suggest(action: allow|deny, reason: string)
+  # where allow and deny automatically approve or deny the prompt 
+  # suggest in turn asks the user for a decicion and shows him the judges suggestion
+  llm_judge:
+    enabled: true
+    model: deepseek/deepseek-v4-flash
+  rules:
+    # permissions for general access to files or paths `path_matcher_param`
+    paths:
+      "./**": allow
+      "/tmp/**": allow
+      "~/.pi/**": allow
+      "~/.asdf/**": allow
+      "~/**": allow
+      "~/.env": deny
+    # tool specific permissions that match on `matcher_param`
+    shell:
+      "rm *": ask
+      # not sure how to express this
+      # needs design
+      "rm -[rf][rf]. /": deny
+
+# tool config
+# all our tools have a `reason` parameter as described in the llm-tool-design skill
+tools:
+  # advanced read tool, can read text files, most images (returned as inline content parts and automatically scaled down), list directory contents if pointed to a directory
+  read:
+    # if this tool is enabled/available at all
+    # default: true
+    enabled: true
+    # if this is a read-only tool
+    # default: false
+    read_only: true
+    # the name of the tool parameter that is used for the permission pattern matching
+    # required
+    matcher_param: path
+    # for the special `paths` permissions regarding accessing paths
+    # default: null = no path matching happens on this tool
+    path_matcher_param: path
+    # defines a custom formater on how to display this tool in the permission prompt AND how it's displayed in collapsed state
+    # Would be displayed to the user like
+    # 
+    # file_read(path=/tmp/testfile.txt)
+    #  ⎿ Showcasing the `file_read` tool permission prompt.
+    formater: "{{tool.name}}({{tool.param.path.name}}={{tool.param.path.value}})\n ⎿ {{tool.param.reason.value}}"
+    # default tui display mode for this tool
+    # possible values: collapsed, expanded
+    # default: collapsed
+    display: collapsed
+    # tool specific options
+    options:
+      
+      limit:
+        default_lines: 2000
+        max_lines: 5000
+        max_size: 50KB
+        # can be overridden based on what pi internally defines as max image size for this provider or model
+        max_image_size: 2000x2000
+
+  # write tool
+  write:
+    enabled: true
+    read_only: false
+    matcher_param: path
+    path_matcher_param: path
+
+    formater: "{{tool.name}}({{match.param.name}}={{match.param.value}})\n ⎿ {{tool.param.reason.value}}"
+    display: collapsed
+
+  # advanced (multi) edit tool
+  edit:
+    enabled: true
+    read_only: false
+    # see /home/arnold/.pi/agent/environments/build/git/github.com/emanuelcasco/pi-mono-extensions/extensions/multi-edit/index.ts
+    # param `multi` is an array
+    # we want the paramters to be `file_edit(edits[{path, oldText, newText}]`
+    matcher_param: edits[].path
+    path_matcher_param: edits[].path
+    formater: "{{tool.name}}({{match.param.name}}={{match.param.value}})\n ⎿ {{tool.param.reason.value}}"
+    display: collapsed
+
+  find:
+    enabled: true
+    read_only: true
+    matcher_param: path
+    path_matcher_param: path
+    formater: "{{tool.name}}({{match.param.name}}={{match.param.value}})\n ⎿ {{tool.param.reason.value}}"
+    display: collapsed
+    options:
+      limit:
+        default_matches: 20
+        max_matches: 100
+        max_size: 50KB
+
+  grep:
+    enabled: true
+    read_only: true
+    matcher_param: path
+    path_matcher_param: path
+    formater: "{{tool.name}}({{match.param.name}}={{match.param.value}})\n ⎿ {{tool.param.reason.value}}"
+    display: collapsed
+    options:
+      limit:
+        default_matches: 20
+        max_matches: 100
+        max_size: 50KB
+
+  # advanced shell tool
+  # `type` is required and `oneshot` is equivalent to a oneshot execution (blocks until finished or timeout), `background` is equivalent to your `run_in_background` and `monitor` would be equivalend to your Monitor tool where `wait` is equivalent to your `ScheduleWakeup` tool.
+  # schema:
+  # shell(command: string, timeout?: humantime, type: enum(oneshot|background|monitor|wait), reason: string) 
+  #
+  # note on permissions, we handle splitting, filtering, etc like claude code as described here https://code.claude.com/docs/en/permissions
+  shell:
+    enabled: true
+    read_only: false
+    matcher_param: command
+    # here the internal logic is special
+    path_matcher_param: command
+    formater: "{{tool.name}}({{match.param.name}}={{match.param.value}})\n ⎿ {{tool.param.reason.value}}"
+    display: collapsed
+    options:
+      # llm assisted splitting of complex shell commands into granular permission patters to match
+      llm:
+        enabled: true
+        # the model to use
+        model: deepseek/deepseek-v4-flash
+      background:
+        enabled: true
+        max_concurrent: 10
+      monitor:
+        enabled: true
+        max_concurrent: 2
+      wait:
+        enabled: true
+      # for oneshot
+      timeout:
+        default: 2m
+        max: 10m
