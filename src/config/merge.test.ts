@@ -39,3 +39,34 @@ test("a tool only in project still appears", () => {
   const merged = mergeRaw({}, { tools: { shell: { enabled: false } } });
   assert.equal((merged.tools!.shell as any).enabled, false);
 });
+
+test("arrays inside tool options replace (not concatenate)", () => {
+  const merged = mergeRaw(
+    { tools: { grep: { options: { globs: ["a", "b"] } } } },
+    { tools: { grep: { options: { globs: ["c"] } } } },
+  );
+  assert.deepEqual((merged.tools!.grep as any).options.globs, ["c"]);
+});
+
+test("rule concat accumulates across three layers in order", () => {
+  const merged = mergeRaw(
+    { permissions: { rules: { shell: [["a", "allow"]] } } },
+    { permissions: { rules: { shell: [["b", "ask"]] } } },
+    { permissions: { rules: { shell: [["c", "deny"]] } } },
+  );
+  assert.deepEqual(merged.permissions?.rules?.shell, [
+    ["a", "allow"],
+    ["b", "ask"],
+    ["c", "deny"],
+  ]);
+});
+
+test("undefined layers in the middle are skipped", () => {
+  const merged = mergeRaw(
+    { tools: { read: { enabled: true } } },
+    undefined,
+    { tools: { read: { display: "expanded" } } },
+  );
+  assert.equal((merged.tools!.read as any).enabled, true);
+  assert.equal((merged.tools!.read as any).display, "expanded");
+});
