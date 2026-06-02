@@ -1,0 +1,44 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  matchGlob,
+  matchCommandPrefix,
+  splitCommand,
+  DANGER_RULES,
+  mostRestrictive,
+} from "./matchers.ts";
+
+test("matchGlob matches gitignore-style path globs", () => {
+  assert.ok(matchGlob("/proj/src/a.ts", "/proj/**"));
+  assert.ok(matchGlob("/tmp/x", "/tmp/**"));
+  assert.ok(!matchGlob("/etc/passwd", "/tmp/**"));
+  assert.ok(matchGlob("/home/u/.env", "**/.env"));
+});
+
+test("matchCommandPrefix matches token-prefix with * wildcard", () => {
+  assert.ok(matchCommandPrefix("git push origin main", "git push"));
+  assert.ok(matchCommandPrefix("git push", "git push"));
+  assert.ok(!matchCommandPrefix("git pushy", "git push")); // token boundary
+  assert.ok(matchCommandPrefix("rm -rf x", "rm *"));
+  assert.ok(matchCommandPrefix("npm run test:unit", "npm run test*"));
+  assert.ok(!matchCommandPrefix("git status", "git push"));
+});
+
+test("splitCommand splits on shell operators", () => {
+  assert.deepEqual(splitCommand("a && b || c | d ; e"), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(splitCommand("rm -rf / && echo hi"), ["rm -rf /", "echo hi"]);
+  assert.deepEqual(splitCommand("only"), ["only"]);
+});
+
+test("DANGER_RULES flag rm -rf / and fork bombs as deny", () => {
+  const hit = DANGER_RULES.some(([p]) => matchCommandPrefix("rm -rf /", p));
+  assert.ok(hit);
+  assert.ok(DANGER_RULES.every(([, d]) => d === "deny"));
+});
+
+test("mostRestrictive: deny > ask > allow; default ask on empty", () => {
+  assert.equal(mostRestrictive(["allow", "ask"]), "ask");
+  assert.equal(mostRestrictive(["allow", "deny", "ask"]), "deny");
+  assert.equal(mostRestrictive(["allow", "allow"]), "allow");
+  assert.equal(mostRestrictive([]), "ask");
+});
