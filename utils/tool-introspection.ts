@@ -451,7 +451,7 @@ export default function toolIntrospection(pi: ExtensionAPI): void {
 			tools = pi.getAllTools();
 			active = new Set(pi.getActiveTools());
 		} catch {
-			// `pi` is stale (session replaced before this fired) — let the other path handle it.
+			// `pi` is stale (session replaced before this fired) — a later trigger will retry.
 			return;
 		}
 		done = true;
@@ -464,8 +464,12 @@ export default function toolIntrospection(pi: ExtensionAPI): void {
 		process.exit(0);
 	};
 
-	// Interactive fast path: fires before the TUI paints its first frame.
-	setImmediate(run);
-	// Fallback for piped / non-interactive mode, where setImmediate's `pi` is stale.
-	pi.on("session_start", () => run());
+	// Snapshot AFTER every extension's session_start has registered its tools.
+	// Other extensions register tools (and call setActiveTools) inside their own
+	// session_start handlers; scheduling via setImmediate FROM WITHIN session_start
+	// defers our snapshot until that whole handler chain has settled, so
+	// dynamically-registered tools are included. (A top-level setImmediate would
+	// fire before session_start and miss them.)
+	pi.on("session_start", () => setImmediate(run));
+	pi.on("session_tree", () => setImmediate(run));
 }
