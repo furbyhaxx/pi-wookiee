@@ -6,10 +6,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `pi-wookiee` is an extension package for the **pi coding agent** (`@earendil-works/pi-coding-agent`). It replaces pi's built-in tools with an advanced, permission-gated suite driven by a scoped `settings.yaml`. The single pi entry point is `extensions/wookiee/index.ts` (declared in `package.json` `pi.extensions`); everything else lives under `src/`.
 
-> The pi coding agent source (types, examples, docs) is installed at
-> `/home/arnold/.asdf/installs/nodejs/24.14.0/lib/node_modules/@earendil-works/pi-coding-agent/`.
-> Read its `dist/**/*.d.ts` to confirm real API signatures before wiring against pi — the public
-> API surface (tool factories, `ExtensionAPI`, event payloads) is only reliably discoverable there.
+> **pi source of truth** — a full local clone of the pi monorepo (real TypeScript `src/`,
+> tests, docs, and examples for all four packages) lives at
+> `/Projects/tmp/pi-mono-official/packages/`. Read it to confirm real API signatures,
+> behavior, and event payloads before wiring against pi — prefer it over the installed
+> `node_modules` (which ships compiled `dist/` + `.d.ts` only). Package → npm name:
+>
+> | dir | npm package | imported as |
+> |---|---|---|
+> | `coding-agent/` | `@earendil-works/pi-coding-agent` | `ExtensionAPI`, tool factories, events, `withFileMutationQueue` |
+> | `ai/` | `@earendil-works/pi-ai` | `complete`, `StringEnum`, `Type`, models |
+> | `tui/` | `@earendil-works/pi-tui` | `Component`, UI widgets |
+> | `agent/` | `@earendil-works/pi-agent-core` | core agent/`AgentToolResult` types |
+>
+> Useful paths: `coding-agent/src/core/{tools,extensions}/`, `coding-agent/docs/`,
+> `coding-agent/examples/extensions/`, `ai/src/`. The *runtime* still uses the published
+> `@earendil-works/*` versions pinned in `package.json` — check those match the clone.
 
 ## Commands
 
