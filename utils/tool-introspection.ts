@@ -443,17 +443,14 @@ export default function toolIntrospection(pi: ExtensionAPI): void {
 	if (!args.list && args.inspect === undefined) return;
 
 	let done = false;
-	const run = (): void => {
-		if (done) return;
-		let tools: ToolInfo[];
-		let active: Set<string>;
+	const snapshot = (): { tools: ToolInfo[]; active: Set<string> } | null => {
 		try {
-			tools = pi.getAllTools();
-			active = new Set(pi.getActiveTools());
+			return { tools: pi.getAllTools(), active: new Set(pi.getActiveTools()) };
 		} catch {
-			// `pi` is stale (session replaced before this fired) — a later trigger will retry.
-			return;
+			return null; // `pi` not yet bound / stale
 		}
+	};
+	const emit = (tools: ToolInfo[], active: Set<string>): void => {
 		done = true;
 		const output =
 			args.inspect !== undefined
@@ -464,12 +461,48 @@ export default function toolIntrospection(pi: ExtensionAPI): void {
 		process.exit(0);
 	};
 
-	// Snapshot AFTER every extension's session_start has registered its tools.
-	// Other extensions register tools (and call setActiveTools) inside their own
-	// session_start handlers; scheduling via setImmediate FROM WITHIN session_start
-	// defers our snapshot until that whole handler chain has settled, so
-	// dynamically-registered tools are included. (A top-level setImmediate would
-	// fire before session_start and miss them.)
-	pi.on("session_start", () => setImmediate(run));
-	pi.on("session_tree", () => setImmediate(run));
+	if (process.stdin.isTTY) {
+		// INTERACTIVE: pi stays alive (TUI), so debounce until the tool set stops
+		// changing. Extensions register tools (and call setActiveTools) asynchronously
+		// inside their own session_start handlers; a single early snapshot misses them.
+		let lastSig: string | null = null;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let attempts = 0;
+		const poll = (): void => {
+			timer = undefined;
+			if (done) return;
+			attempts++;
+			const s = snapshot();
+			if (!s) {
+				if (attempts < 80) arm(40);
+				return;
+			}
+			const sig = s.tools.map((t) => t.name).sort().join("\n");
+			if (sig !== lastSig && attempts < 80) {
+				lastSig = sig; // still settling → wait for more registrations
+				arm(80);
+				return;
+			}
+			emit(s.tools, s.active);
+		};
+		const arm = (ms: number): void => {
+			if (!done && timer === undefined) timer = setTimeout(poll, ms);
+		};
+		pi.on("session_start", () => arm(0));
+		pi.on("session_tree", () => arm(0));
+		pi.on("resources_discover", () => arm(0));
+		setImmediate(() => arm(0));
+	} else {
+		// NON-INTERACTIVE (piped/print): pi exits quickly, so emit on the first
+		// available snapshot. (May miss tools registered later in the same tick;
+		// debouncing is impossible here because the process tears down too soon.)
+		const run = (): void => {
+			if (done) return;
+			const s = snapshot();
+			if (s) emit(s.tools, s.active);
+		};
+		setImmediate(run);
+		pi.on("session_start", () => run());
+		pi.on("session_tree", () => run());
+	}
 }
