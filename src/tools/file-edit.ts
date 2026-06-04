@@ -4,6 +4,7 @@ import { Type } from "typebox";
 import { withFileMutationQueue, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { WookieeConfig } from "../config/index.ts";
 import { withReason, stripReason } from "./reason.ts";
+import { buildDiffText } from "./render/diff.ts";
 
 const editItem = Type.Object({
   path: Type.String({ description: "File to edit." }),
@@ -66,8 +67,28 @@ export function createFileEditTool(cwd: string, _config: WookieeConfig): ToolDef
         throw err;
       }
 
+      let added = 0;
+      let removed = 0;
+      const diffParts: string[] = [];
+      for (const [file, next] of nextContent) {
+        const d = buildDiffText(originals.get(file)!, next, { context: 0 });
+        added += d.added;
+        removed += d.removed;
+        if (d.text) diffParts.push(d.text);
+      }
+
       const summary = `Edited ${byFile.size} file(s), ${edits.length} edit(s).`;
-      return { content: [{ type: "text", text: summary }], details: { files: [...byFile.keys()], edits: edits.length } };
+      return {
+        content: [{ type: "text", text: summary }],
+        details: {
+          files: [...byFile.keys()],
+          fileCount: byFile.size,
+          edits: edits.length,
+          added,
+          removed,
+          diff: diffParts.join("\n"),
+        },
+      };
     },
   };
 }

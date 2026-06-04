@@ -19,7 +19,10 @@ export function createFileWriteTool(cwd: string, _config: WookieeConfig): ToolDe
     promptSnippet: "Write files (file_write).",
     parameters: schema,
     async execute(id, params, signal, onUpdate, ctx) {
-      return inner.execute(id, stripReason(params) as any, signal, onUpdate as any, ctx);
+      const p = stripReason(params) as { path: string; content: string };
+      const r = await inner.execute(id, p as any, signal, onUpdate as any, ctx);
+      const lines = p.content.length ? p.content.split("\n").length : 0;
+      return { ...r, details: { ...((r as any).details ?? {}), path: p.path, lines, bytes: Buffer.byteLength(p.content) } } as any;
     },
   };
 }

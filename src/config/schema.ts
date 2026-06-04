@@ -22,6 +22,14 @@ export interface PermissionsConfig {
 export type DisplayMode = "collapsed" | "expanded";
 export const DISPLAY_MODES = ["collapsed", "expanded"] as const;
 
+/** Per-tool result-rendering tuning (drives the collapse cap of the frame). */
+export interface DisplayOptions {
+  /** Max body lines shown when collapsed; omit/negative for no cap. */
+  collapsed_lines?: number;
+  /** Show the agent's `reason` as an intent line under the header (default true). */
+  show_reason?: boolean;
+}
+
 export interface ToolConfig {
   enabled: boolean;
   read_only: boolean;
@@ -29,6 +37,7 @@ export interface ToolConfig {
   path_matcher_param: string | null;
   formater?: string;
   display: DisplayMode;
+  display_options?: DisplayOptions;
   options: Record<string, unknown>;
 }
 

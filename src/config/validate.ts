@@ -19,6 +19,7 @@ const KNOWN_TOOL_KEYS = new Set([
   "path_matcher_param",
   "formater",
   "display",
+  "display_options",
   "options",
 ]);
 
@@ -70,6 +71,36 @@ function validateTool(name: string, raw: Record<string, unknown>, diags: Diagnos
       path: `tools.${name}.display`,
       message: `'${String(raw.display)}' is not one of [${DISPLAY_MODES.join(", ")}]; using '${DEFAULT_TOOL_CONFIG.display}'`,
     });
+  }
+
+  if (raw.display_options !== undefined) {
+    if (typeof raw.display_options === "object" && raw.display_options !== null && !Array.isArray(raw.display_options)) {
+      const dopts = raw.display_options as Record<string, unknown>;
+      const out: typeof tool.display_options = {};
+      const cl = dopts.collapsed_lines;
+      if (typeof cl === "number") {
+        out.collapsed_lines = cl;
+      } else if (cl !== undefined) {
+        diags.push({
+          level: "warning",
+          path: `tools.${name}.display_options.collapsed_lines`,
+          message: `expected number, got ${typeof cl}; ignoring`,
+        });
+      }
+      const sr = dopts.show_reason;
+      if (typeof sr === "boolean") {
+        out.show_reason = sr;
+      } else if (sr !== undefined) {
+        diags.push({
+          level: "warning",
+          path: `tools.${name}.display_options.show_reason`,
+          message: `expected boolean, got ${typeof sr}; ignoring`,
+        });
+      }
+      if (Object.keys(out).length > 0) tool.display_options = out;
+    } else {
+      diags.push({ level: "warning", path: `tools.${name}.display_options`, message: "expected a mapping; ignoring" });
+    }
   }
 
   if (raw.options !== undefined) {

@@ -59,10 +59,14 @@ export function createShellTools(cwd: string, config: WookieeConfig, deps: Shell
       const wd = (ctx as any)?.cwd ?? cwd;
       if (p.type === "oneshot") {
         const s = new ExecSession(-1, { command: p.command, cwd: wd, env: process.env, tty: false });
+        const t0 = Date.now();
         s.start();
         const code = await s.waitForExit(timeoutMs(p.timeout));
-        if (code === null) { await escalateKill(s); return { content: [{ type: "text", text: `Timed out.\n${s.outputText()}` }], details: { timedOut: true } }; }
-        return { content: [{ type: "text", text: `exit ${code}\n${s.outputText()}` }], details: { exitCode: code } };
+        const durationMs = Date.now() - t0;
+        const out = s.outputText();
+        const lines = out ? out.split("\n").length : 0;
+        if (code === null) { await escalateKill(s); return { content: [{ type: "text", text: `Timed out.\n${out}` }], details: { timedOut: true, durationMs, lines } }; }
+        return { content: [{ type: "text", text: `exit ${code}\n${out}` }], details: { exitCode: code, durationMs, lines } };
       }
       if (p.type === "background" || p.type === "monitor") {
         const kind = p.type;
@@ -116,7 +120,7 @@ export function createShellTools(cwd: string, config: WookieeConfig, deps: Shell
       if (!s) throw new Error(`no such session ${p.session_id}`);
       const data = p.chars_b64 != null ? Buffer.from(p.chars_b64, "base64").toString("binary") : decodeChars(p.chars ?? "");
       const ok = s.write(data);
-      return { content: [{ type: "text", text: ok ? "sent" : "write failed (session not writable)" }], details: { ok } };
+      return { content: [{ type: "text", text: ok ? "sent" : "write failed (session not writable)" }], details: { ok, bytes: data.length } };
     },
   };
 
@@ -132,7 +136,8 @@ export function createShellTools(cwd: string, config: WookieeConfig, deps: Shell
       const s = deps.store.get(p.session_id);
       if (!s) throw new Error(`no such session ${p.session_id}`);
       if (p.action === "output") {
-        return { content: [{ type: "text", text: s.outputText() }], details: { taskId: p.session_id, running: !s.hasExited } };
+        const out = s.outputText();
+        return { content: [{ type: "text", text: out }], details: { taskId: p.session_id, running: !s.hasExited, lines: out ? out.split("\n").length : 0 } };
       }
       const ok = await escalateKill(s);
       deps.store.remove(p.session_id);

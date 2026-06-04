@@ -41,18 +41,20 @@ export function createFileReadTool(cwd: string, config: WookieeConfig): ToolDefi
       const abs = isAbsolute(p.path) ? p.path : resolve(cwd, p.path.replace(/^@/, ""));
       const st = await stat(abs).catch(() => null);
       if (st?.isDirectory()) {
-        return lsDef.execute(id, { path: p.path } as any, signal, onUpdate as any, ctx);
+        const r = await lsDef.execute(id, { path: p.path } as any, signal, onUpdate as any, ctx);
+        return { ...r, details: { ...((r as any).details ?? {}), kind: "dir" } } as any;
       }
       if (isImagePath(abs)) {
         const buf = await readFile(abs);
         const img = await scaleImage(buf, extname(abs), maxImage);
         return {
           content: [{ type: "image", data: img.data, mimeType: img.mimeType }],
-          details: { scaled: img.scaled },
+          details: { kind: "image", scaled: img.scaled, mimeType: img.mimeType },
         } as any;
       }
       const limit = clampLimit(p.limit, limitOpts);
-      return readDef.execute(id, { path: p.path, offset: p.offset, limit } as any, signal, onUpdate as any, ctx);
+      const r = await readDef.execute(id, { path: p.path, offset: p.offset, limit } as any, signal, onUpdate as any, ctx);
+      return { ...r, details: { ...((r as any).details ?? {}), kind: "file", offset: p.offset ?? 1 } } as any;
     },
   };
 }

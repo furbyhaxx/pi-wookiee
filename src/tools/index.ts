@@ -10,6 +10,7 @@ import { SessionStore } from "./shell/runtime/store.ts";
 import { registerTasksCommand } from "./shell/tasks-command.ts";
 import { registerToolOptionsSchemas } from "./options-schemas.ts";
 import { makeRenderCall, makeRenderResult } from "./display.ts";
+import { makeToolRenderers, DEFAULT_CAPS } from "./render/index.ts";
 
 export function installToolSuite(pi: ExtensionAPI, configStore: ConfigStore): void {
   registerToolOptionsSchemas();
@@ -35,7 +36,13 @@ export function installToolSuite(pi: ExtensionAPI, configStore: ConfigStore): vo
       const enabled = cfgKey ? (config.tools[cfgKey]?.enabled !== false && config.tools[def.name]?.enabled !== false) : true;
       if (enabled && !registered.has(def.name)) {
         const tcfg = cfgKey ? config.tools[cfgKey] ?? config.tools[def.name] : config.tools[def.name];
-        if (tcfg?.matcher_param) {
+        if (def.name in DEFAULT_CAPS) {
+          // Claude-Code-style self-rendered frame; collapse cap is config-driven.
+          const cap = tcfg?.display_options?.collapsed_lines ?? DEFAULT_CAPS[def.name];
+          const showReason = tcfg?.display_options?.show_reason ?? true;
+          Object.assign(def as any, makeToolRenderers(def.name, cap, showReason));
+        } else if (tcfg?.matcher_param) {
+          // Other tools (find/grep) keep the lightweight template renderer when configured.
           const dc = { tool: def.name, matcherParam: tcfg.matcher_param, formater: tcfg.formater, display: tcfg.display ?? "collapsed" };
           (def as any).renderCall = makeRenderCall(dc);
           (def as any).renderResult = makeRenderResult(dc);

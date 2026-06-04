@@ -24,6 +24,34 @@ test("valid config is preserved with defaults filled in", () => {
   assert.equal(diags.length, 0);
 });
 
+test("display_options.collapsed_lines is parsed into a number", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ tools: { read: { display_options: { collapsed_lines: 5 } } } }, diags);
+  assert.equal(cfg.tools.read.display_options?.collapsed_lines, 5);
+  assert.equal(diags.length, 0);
+});
+
+test("non-number collapsed_lines warns and is ignored", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ tools: { read: { display_options: { collapsed_lines: "lots" } } } }, diags);
+  assert.equal(cfg.tools.read.display_options?.collapsed_lines, undefined);
+  assert.ok(diags.some((d) => d.path === "tools.read.display_options.collapsed_lines"));
+});
+
+test("display_options.show_reason is parsed as a boolean", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ tools: { read: { display_options: { show_reason: false } } } }, diags);
+  assert.equal(cfg.tools.read.display_options?.show_reason, false);
+  assert.equal(diags.length, 0);
+});
+
+test("non-boolean show_reason warns and is ignored", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ tools: { read: { display_options: { show_reason: "yes" } } } }, diags);
+  assert.equal(cfg.tools.read.display_options?.show_reason, undefined);
+  assert.ok(diags.some((d) => d.path === "tools.read.display_options.show_reason"));
+});
+
 test("invalid display enum warns and falls back to default", () => {
   const diags: Diagnostic[] = [];
   const cfg = validateConfig({ tools: { read: { display: "foo" } } }, diags);
