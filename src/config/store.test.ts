@@ -28,6 +28,7 @@ test("ConfigStore loads, exposes config + diagnostics, and reloads", async () =>
 
 test("get() before load() returns defaults", () => {
   const store = createConfigStore({});
-  assert.deepEqual(store.get().tools, {});
+  assert.equal(store.get().tools.read.matcher_param, "path");
+  assert.equal(store.get().tools.shell.matcher_param, "command");
   assert.equal(store.get().permissions.llm_judge.enabled, false);
 });

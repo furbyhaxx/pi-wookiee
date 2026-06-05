@@ -39,15 +39,23 @@ function asString(value: unknown, fallback: string, path: string, diags: Diagnos
   return fallback;
 }
 
-function validateTool(name: string, raw: Record<string, unknown>, diags: Diagnostic[]): ToolConfig {
-  const tool: ToolConfig = { ...DEFAULT_TOOL_CONFIG, options: {} };
+function cloneTool(tool: ToolConfig): ToolConfig {
+  return {
+    ...tool,
+    options: structuredClone(tool.options),
+    display_options: tool.display_options ? { ...tool.display_options } : undefined,
+  };
+}
 
-  tool.enabled = asBool(raw.enabled, DEFAULT_TOOL_CONFIG.enabled, `tools.${name}.enabled`, diags);
-  tool.read_only = asBool(raw.read_only, DEFAULT_TOOL_CONFIG.read_only, `tools.${name}.read_only`, diags);
+function validateTool(name: string, raw: Record<string, unknown>, diags: Diagnostic[], base: ToolConfig = DEFAULT_TOOL_CONFIG): ToolConfig {
+  const tool: ToolConfig = cloneTool(base);
+
+  tool.enabled = asBool(raw.enabled, base.enabled, `tools.${name}.enabled`, diags);
+  tool.read_only = asBool(raw.read_only, base.read_only, `tools.${name}.read_only`, diags);
 
   if (typeof raw.matcher_param === "string") tool.matcher_param = raw.matcher_param;
   else if (raw.matcher_param !== undefined)
-    diags.push({ level: "warning", path: `tools.${name}.matcher_param`, message: "expected string; ignoring" });
+    diags.push({ level: "warning", path: `tools.${name}.matcher_param`, message: "expected string; keeping default" });
 
   if (raw.path_matcher_param === null || typeof raw.path_matcher_param === "string") {
     tool.path_matcher_param = raw.path_matcher_param as string | null;
@@ -55,13 +63,13 @@ function validateTool(name: string, raw: Record<string, unknown>, diags: Diagnos
     diags.push({
       level: "warning",
       path: `tools.${name}.path_matcher_param`,
-      message: "expected string or null; using null",
+      message: "expected string or null; keeping default",
     });
   }
 
   if (typeof raw.formater === "string") tool.formater = raw.formater;
   else if (raw.formater !== undefined)
-    diags.push({ level: "warning", path: `tools.${name}.formater`, message: "expected string; ignoring" });
+    diags.push({ level: "warning", path: `tools.${name}.formater`, message: "expected string; keeping default" });
 
   if ((DISPLAY_MODES as readonly string[]).includes(raw.display as string)) {
     tool.display = raw.display as DisplayMode;
@@ -69,14 +77,14 @@ function validateTool(name: string, raw: Record<string, unknown>, diags: Diagnos
     diags.push({
       level: "warning",
       path: `tools.${name}.display`,
-      message: `'${String(raw.display)}' is not one of [${DISPLAY_MODES.join(", ")}]; using '${DEFAULT_TOOL_CONFIG.display}'`,
+      message: `'${String(raw.display)}' is not one of [${DISPLAY_MODES.join(", ")}]; using '${base.display}'`,
     });
   }
 
   if (raw.display_options !== undefined) {
     if (typeof raw.display_options === "object" && raw.display_options !== null && !Array.isArray(raw.display_options)) {
       const dopts = raw.display_options as Record<string, unknown>;
-      const out: typeof tool.display_options = {};
+      const out: typeof tool.display_options = tool.display_options ? { ...tool.display_options } : {};
       const cl = dopts.collapsed_lines;
       if (typeof cl === "number") {
         out.collapsed_lines = cl;
@@ -169,8 +177,14 @@ export function validateConfig(raw: RawConfig, diagnostics: Diagnostic[]): Wooki
   }
 
   if (raw.tools) {
+    const defaultAliasBase: Record<string, string> = {
+      file_read: "read",
+      file_write: "write",
+      file_edit: "edit",
+    };
     for (const [name, rawTool] of Object.entries(raw.tools)) {
-      config.tools[name] = validateTool(name, rawTool, diagnostics);
+      const base = config.tools[name] ?? config.tools[defaultAliasBase[name] ?? ""] ?? DEFAULT_TOOL_CONFIG;
+      config.tools[name] = validateTool(name, rawTool, diagnostics, base);
     }
   }
 

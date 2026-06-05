@@ -31,6 +31,17 @@ test("display_options.collapsed_lines is parsed into a number", () => {
   assert.equal(diags.length, 0);
 });
 
+test("partial governed tool config preserves matcher defaults", () => {
+  const diags: Diagnostic[] = [];
+  const cfg = validateConfig({ tools: { read: { display: "expanded" }, file_read: { display: "collapsed" } } }, diags);
+  assert.equal(cfg.tools.read.matcher_param, "path");
+  assert.equal(cfg.tools.read.path_matcher_param, "path");
+  assert.equal(cfg.tools.file_read.matcher_param, "path");
+  assert.equal(cfg.tools.file_read.path_matcher_param, "path");
+  assert.equal(cfg.tools.read.display, "expanded");
+  assert.equal(diags.length, 0);
+});
+
 test("non-number collapsed_lines warns and is ignored", () => {
   const diags: Diagnostic[] = [];
   const cfg = validateConfig({ tools: { read: { display_options: { collapsed_lines: "lots" } } } }, diags);

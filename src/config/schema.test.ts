@@ -7,7 +7,19 @@ test("DEFAULT_CONFIG is conservative", () => {
   assert.equal(DEFAULT_CONFIG.permissions.llm_judge.model, "");
   assert.deepEqual(DEFAULT_CONFIG.permissions.rules.paths, []);
   assert.deepEqual(DEFAULT_CONFIG.permissions.rules.shell, []);
-  assert.deepEqual(DEFAULT_CONFIG.tools, {});
+  assert.deepEqual(Object.keys(DEFAULT_CONFIG.tools).sort(), [
+    "edit",
+    "find",
+    "grep",
+    "read",
+    "shell",
+    "shell_write",
+    "shells",
+    "write",
+  ]);
+  assert.equal(DEFAULT_CONFIG.tools.read.matcher_param, "path");
+  assert.equal(DEFAULT_CONFIG.tools.read.path_matcher_param, "path");
+  assert.equal(DEFAULT_CONFIG.tools.shell.matcher_param, "command");
 });
 
 test("DEFAULT_TOOL_CONFIG envelope defaults", () => {

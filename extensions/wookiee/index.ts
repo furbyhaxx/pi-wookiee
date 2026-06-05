@@ -6,8 +6,6 @@ import { aliasToolKeys } from "../../src/tools/registry.ts";
 
 export default function wookiee(pi: ExtensionAPI): void {
   const store: ConfigStore = createConfigStore();
-  installPermissionEngine(pi, store);
-  installToolSuite(pi, store);
 
   async function loadAndReport(ctx: ExtensionContext): Promise<void> {
     const { diagnostics, sources } = await store.load(ctx.cwd);
@@ -24,8 +22,13 @@ export default function wookiee(pi: ExtensionAPI): void {
     }
   }
 
+  // Register config loading before subsystems so their session_start handlers see
+  // the resolved settings instead of the empty in-memory startup defaults.
   pi.on("session_start", async (_e, ctx) => loadAndReport(ctx));
   pi.on("session_tree", async (_e, ctx) => loadAndReport(ctx));
+
+  installPermissionEngine(pi, store);
+  installToolSuite(pi, store);
 
   pi.registerCommand("wookiee-config", {
     description: "Show the resolved pi-wookiee configuration",
