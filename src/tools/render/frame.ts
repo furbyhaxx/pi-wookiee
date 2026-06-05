@@ -50,8 +50,8 @@ export function collapse(lines: string[], max: number, opts: CollapseOptions = {
   return { shown, hidden, atTail: tail };
 }
 
-export function headerLine(title: string): string {
-  return `${BULLET} ${title}`;
+export function headerLine(title: string, bullet = BULLET): string {
+  return `${bullet} ${title}`;
 }
 
 export interface BodyOptions {
@@ -64,10 +64,13 @@ export interface BodyOptions {
   expandHint?: string;
   /** Style applied to the "… +N lines" hint (default: identity). */
   dim?: (s: string) => string;
+  /** Pre-styled connector glyph (default: CONNECTOR). */
+  connector?: string;
 }
 
 export function bodyLines(o: BodyOptions): string[] {
-  const out = [`  ${CONNECTOR}  ${o.summary}`];
+  const connector = o.connector ?? CONNECTOR;
+  const out = [`  ${connector}  ${o.summary}`];
   const lines = o.lines ?? [];
   if (lines.length === 0) return out;
 

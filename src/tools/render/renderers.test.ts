@@ -62,7 +62,7 @@ test("file_read collapses a long body with a +N hint", () => {
 });
 
 test("file_edit header shows Update and the first file", () => {
-  assert.deepEqual(callLines("file_edit", { edits: [{ path: "a.ts" }, { path: "b.ts" }] }), [`${BULLET} Update(a.ts +1)`]);
+  assert.deepEqual(callLines("file_edit", { edits: [{ path: "a.ts" }, { path: "b.ts" }] }), [`${BULLET} Update(a.ts +1 more)`]);
 });
 
 test("file_edit result shows the added/removed summary and a diff body", () => {

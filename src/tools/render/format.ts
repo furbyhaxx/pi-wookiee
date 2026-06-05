@@ -14,11 +14,17 @@ export interface SessionRow {
 }
 
 /** Render one aligned row per shell session with a running/done glyph. */
-export function sessionsTable(sessions: SessionRow[]): string[] {
+export function sessionsTable(
+  sessions: SessionRow[],
+  colorRunning?: (s: string) => string,
+  colorDone?: (s: string) => string,
+): string[] {
   if (sessions.length === 0) return [];
   const idW = Math.max(...sessions.map((s) => String(s.id).length));
   const kindW = Math.max(...sessions.map((s) => s.kind.length));
-  return sessions.map(
-    (s) => `${s.running ? "▶" : "✓"} ${String(s.id).padEnd(idW)}  ${s.kind.padEnd(kindW)}  ${s.command}`,
-  );
+  return sessions.map((s) => {
+    const glyph = s.running ? "▶" : "✓";
+    const styledGlyph = s.running ? (colorRunning ? colorRunning(glyph) : glyph) : (colorDone ? colorDone(glyph) : glyph);
+    return `${styledGlyph} ${String(s.id).padEnd(idW)}  ${s.kind.padEnd(kindW)}  ${s.command}`;
+  });
 }
