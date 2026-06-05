@@ -47,7 +47,7 @@ test("explicit path deny wins via most-restrictive", () => {
 
 test("no matching rule defaults to ask", () => {
   const c = cfg(readTool);
-  const ev = evaluateRules({ tool: "file_read", params: { path: "/x" }, cwd: "/" }, c);
+  const ev = evaluateRules({ tool: "file_read", params: { path: "/outside/x" }, cwd: "/repo" }, c);
   assert.equal(ev.decision, "ask");
 });
 
@@ -91,7 +91,7 @@ test("decide: explicit allow short-circuits (no judge, no prompt)", async () => 
 
 test("decide: ask → judge allow auto-resolves", async () => {
   const c = cfg(readTool);
-  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+  const out = await decide({ tool: "file_read", params: { path: "/outside/a" }, cwd: "/repo" }, c, {
     grants: { has: () => false, add: () => {} },
     judge: async () => ({ action: "allow", reason: "fine" }),
     prompt: async () => { throw new Error("should not prompt"); },
@@ -104,7 +104,7 @@ test("decide: ask → judge allow auto-resolves", async () => {
 test("decide: ask → judge suggest → user prompt (allow once records grant)", async () => {
   const c = cfg(readTool);
   const added: string[] = [];
-  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+  const out = await decide({ tool: "file_read", params: { path: "/outside/a" }, cwd: "/repo" }, c, {
     grants: { has: () => false, add: (k) => added.push(k) },
     judge: async () => ({ action: "suggest", suggestion: "allow", reason: "maybe" }),
     prompt: async () => ({ kind: "allow-once" }),
@@ -117,7 +117,7 @@ test("decide: ask → judge suggest → user prompt (allow once records grant)",
 
 test("decide: existing allow-once grant short-circuits the prompt", async () => {
   const c = cfg(readTool);
-  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+  const out = await decide({ tool: "file_read", params: { path: "/outside/a" }, cwd: "/repo" }, c, {
     grants: { has: () => true, add: () => {} },
     judge: async () => { throw new Error("should not judge"); },
     prompt: async () => { throw new Error("should not prompt"); },
@@ -129,7 +129,7 @@ test("decide: existing allow-once grant short-circuits the prompt", async () => 
 
 test("decide: no UI + judge suggest → deny with reason", async () => {
   const c = cfg(readTool);
-  const out = await decide({ tool: "file_read", params: { path: "/a" }, cwd: "/" }, c, {
+  const out = await decide({ tool: "file_read", params: { path: "/outside/a" }, cwd: "/repo" }, c, {
     grants: { has: () => false, add: () => {} },
     judge: async () => ({ action: "suggest", reason: "unsure" }),
     prompt: async () => { throw new Error("no ui"); },

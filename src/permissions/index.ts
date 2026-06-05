@@ -151,6 +151,7 @@ export function installPermissionEngine(pi: ExtensionAPI, store: ConfigStore): v
     const ui = {
       select: (title: string, options: string[]) => ctx.ui.select(title, options),
       input: (title: string, placeholder?: string) => ctx.ui.input(title, placeholder),
+      editor: (title: string, prefill?: string) => ctx.ui.editor(title, prefill),
     };
     return runInteractivePrompt(ui, req.tool, value, category, display);
   }

@@ -20,10 +20,25 @@ test("runInteractivePrompt: allow once", async () => {
   assert.deepEqual(choice, { kind: "allow-once" });
 });
 
-test("runInteractivePrompt: allow always returns edited pattern", async () => {
+test("runInteractivePrompt: allow always opens a visibly prefilled editor", async () => {
+  let prefill = "";
   const ui = {
     select: async () => "Allow always",
-    input: async (_t: string, def?: string) => def ?? "",
+    input: async () => { throw new Error("should use editor when available"); },
+    editor: async (_t: string, initial?: string) => {
+      prefill = initial ?? "";
+      return initial;
+    },
+  };
+  const choice = await runInteractivePrompt(ui as any, "shell", "git push origin", "shell", "display");
+  assert.equal(prefill, "git push *");
+  assert.deepEqual(choice, { kind: "allow-always", category: "shell", pattern: "git push *" });
+});
+
+test("runInteractivePrompt: allow always falls back to input and accepts empty as proposed", async () => {
+  const ui = {
+    select: async () => "Allow always",
+    input: async (_t: string, _placeholder?: string) => "",
   };
   const choice = await runInteractivePrompt(ui as any, "shell", "git push origin", "shell", "display");
   assert.deepEqual(choice, { kind: "allow-always", category: "shell", pattern: "git push *" });

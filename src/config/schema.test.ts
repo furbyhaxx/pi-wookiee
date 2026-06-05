@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG, DEFAULT_TOOL_CONFIG, DECISIONS, isDecision } from "./sc
 test("DEFAULT_CONFIG is conservative", () => {
   assert.equal(DEFAULT_CONFIG.permissions.llm_judge.enabled, false);
   assert.equal(DEFAULT_CONFIG.permissions.llm_judge.model, "");
-  assert.deepEqual(DEFAULT_CONFIG.permissions.rules.paths, []);
+  assert.deepEqual(DEFAULT_CONFIG.permissions.rules.paths, [["./**", "allow"]]);
   assert.deepEqual(DEFAULT_CONFIG.permissions.rules.shell, []);
   assert.deepEqual(Object.keys(DEFAULT_CONFIG.tools).sort(), [
     "edit",
@@ -38,7 +38,8 @@ test("isDecision validates the enum", () => {
 });
 
 test("DEFAULT_CONFIG is not shared by reference", () => {
+  const before = DEFAULT_CONFIG.permissions.rules.paths.length;
   DEFAULT_CONFIG.permissions.rules.paths.push(["x", "allow"]);
-  assert.equal(DEFAULT_CONFIG.permissions.rules.paths.length, 1);
+  assert.equal(DEFAULT_CONFIG.permissions.rules.paths.length, before + 1);
   DEFAULT_CONFIG.permissions.rules.paths.pop();
 });

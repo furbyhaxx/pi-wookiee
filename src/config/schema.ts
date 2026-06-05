@@ -95,7 +95,7 @@ export function defaultConfig(): WookieeConfig {
   return {
     permissions: {
       llm_judge: { enabled: false, model: "" },
-      rules: { paths: [], shell: [] },
+      rules: { paths: [["./**", "allow"]], shell: [] },
     },
     tools: defaultToolConfigs(),
   };

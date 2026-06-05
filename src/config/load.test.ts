@@ -73,7 +73,7 @@ test("missing files load defaults with no error; unparseable YAML warns and skip
   writeFileSync(join(cwd, ".pi", "settings.yaml"), "permissions: [this: is: broken");
 
   const { config, sources, diagnostics } = await loadWookieeConfig(cwd, { PI_CODING_AGENT_DIR: agentDir });
-  assert.deepEqual(config.permissions.rules.paths, []);
+  assert.deepEqual(config.permissions.rules.paths, [["./**", "allow"]]);
   assert.ok(diagnostics.some((d) => d.scope === "project" && /parse/i.test(d.message)));
   assert.ok(sources.project?.endsWith("settings.yaml"), "parse error: sources.project should be defined");
 

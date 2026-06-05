@@ -14,6 +14,8 @@ export function derivePattern(tool: string, value: string): string {
 export interface PromptUI {
   select(title: string, options: string[]): Promise<string | undefined>;
   input(title: string, placeholder?: string): Promise<string | undefined>;
+  /** Use when the value must be editable and visibly pre-filled, not merely a placeholder. */
+  editor?(title: string, prefill?: string): Promise<string | undefined>;
 }
 
 export async function runInteractivePrompt(
@@ -27,8 +29,10 @@ export async function runInteractivePrompt(
   if (choice === "Allow once") return { kind: "allow-once" };
   if (choice === "Allow always") {
     const proposed = derivePattern(tool, matcherValue);
-    const edited = (await ui.input("Pattern to allow always", proposed)) ?? proposed;
-    return { kind: "allow-always", category, pattern: edited.trim() || proposed };
+    const edited = ui.editor
+      ? await ui.editor("Pattern to allow always", proposed)
+      : await ui.input(`Pattern to allow always (${proposed})`, proposed);
+    return { kind: "allow-always", category, pattern: edited?.trim() || proposed };
   }
   const reason = (await ui.input("Reason for denial (optional)")) ?? "";
   return { kind: "deny", reason: reason || undefined };

@@ -154,8 +154,9 @@ export function validateConfig(raw: RawConfig, diagnostics: Diagnostic[]): Wooki
           diagnostics.push({
             level: "warning",
             path: `permissions.rules.${category}`,
-            message: "expected an array of rules; ignoring",
+            message: "expected an array of rules; dropping category (defaults to ask)",
           });
+          config.permissions.rules[category] = [];
           continue;
         }
         const valid: Rule[] = [];
