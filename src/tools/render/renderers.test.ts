@@ -83,6 +83,42 @@ test("shell oneshot summarizes exit/lines/duration and drops the 'exit N' prefix
   assert.deepEqual(lines.slice(1), ["     hello", "     world"]);
 });
 
+test("shell header flattens multiline commands into one physical TUI line", () => {
+  const lines = callLines("shell", {
+    command: "set -euo pipefail\nfor root in /Projects/a /Projects/b; do echo $root; done",
+    type: "oneshot",
+  });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], / ↵ /);
+  assert.ok(lines.every((line) => !/[\r\n]/.test(line)), JSON.stringify(lines));
+});
+
+test("renderCall flattens multiline reason text", () => {
+  const lines = makeToolRenderers("file_read", 10, true)
+    .renderCall({ path: "a.ts", reason: "first line\nsecond line" }, undefined, {})
+    .render(W);
+  assert.deepEqual(lines, [`${BULLET} Read(a.ts)`, "  ↳ first line ↵ second line"]);
+  assert.ok(lines.every((line) => !/[\r\n]/.test(line)), JSON.stringify(lines));
+});
+
+test("shell result strips terminal control characters from output rows", () => {
+  const lines = resultLines("shell", 10, {
+    content: [{ type: "text", text: "exit 0\nhello\r\n\u001b[2Jworld" }],
+    details: { exitCode: 0, durationMs: 12, lines: 2 },
+  });
+  assert.deepEqual(lines.slice(1), ["     hello", "     world"]);
+  assert.ok(lines.every((line) => !/[\r\n\u001b]/.test(line)), JSON.stringify(lines));
+});
+
+test("shells list flattens stored multiline commands", () => {
+  const lines = resultLines("shells", 30, {
+    content: [{ type: "text", text: "[]" }],
+    details: { sessions: [{ id: 3, kind: "background", command: "npm run dev\necho later", running: true }] },
+  });
+  assert.equal(lines[1], "     ▶ 3  background  npm run dev ↵ echo later");
+  assert.ok(lines.every((line) => !/[\r\n]/.test(line)), JSON.stringify(lines));
+});
+
 test("shell background start renders a task status, no body", () => {
   const lines = resultLines("shell", 10, {
     content: [{ type: "text", text: "[task 3] started (background). ..." }],

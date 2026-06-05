@@ -43,8 +43,10 @@ const BLINK_INTERVAL_MS = 500;
 
 function comp(lines: string[]): Component {
   return {
-    render: (width: number) =>
-      Number.isFinite(width) && width > 0 ? lines.map((l) => truncateToWidth(l, width)) : lines,
+    render: (width: number) => {
+      const safeLines = lines.map((line) => line.replace(/\r\n?|\n/g, " ↵ "));
+      return Number.isFinite(width) && width > 0 ? safeLines.map((l) => truncateToWidth(l, width)) : safeLines;
+    },
     invalidate: () => {},
   };
 }
@@ -55,8 +57,38 @@ function fg(theme: Theme, key: string, s: string): string {
 function bold(theme: Theme, s: string): string {
   return theme?.bold ? theme.bold(s) : s;
 }
+
+function ansiRegex(): RegExp {
+  const st = "(?:\\u0007|\\u001B\\u005C|\\u009C)";
+  const osc = `(?:\\u001B\\][\\s\\S]*?${st})`;
+  const csi = "[\\u001B\\u009B][[\\]()#;?]*(?:\\d{1,4}(?:[;:]\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]";
+  return new RegExp(`${osc}|${csi}`, "g");
+}
+const ANSI_RE = ansiRegex();
+
+function stripAnsi(s: string): string {
+  return s.includes("\u001B") || s.includes("\u009B") ? s.replace(ANSI_RE, "") : s;
+}
+
+function sanitizeDisplayText(s: string): string {
+  const normalized = stripAnsi(s).replace(/\r\n?/g, "\n").replace(/\t/g, "   ");
+  return Array.from(normalized).filter((char) => {
+    const code = char.codePointAt(0);
+    if (code === undefined) return false;
+    if (code === 0x0a) return true;
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+    if (code >= 0xfff9 && code <= 0xfffb) return false;
+    return true;
+  }).join("");
+}
+
+function oneLine(s: unknown): string {
+  return sanitizeDisplayText(String(s ?? "")).replace(/\n+/g, " ↵ ").trim();
+}
+
 function textOf(result: ResultLike): string {
-  return (result.content ?? []).map((c) => (c.type === "image" ? "" : c.text ?? "")).join("\n");
+  const raw = (result.content ?? []).map((c) => (c.type === "image" ? "" : c.text ?? "")).join("\n");
+  return sanitizeDisplayText(raw);
 }
 function expandHint(): string {
   try {
@@ -69,10 +101,11 @@ function trunc(s: string, n = 64): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 function colorDiff(diff: string): string[] {
+  const safeDiff = sanitizeDisplayText(diff);
   try {
-    return renderDiff(diff).split("\n");
+    return renderDiff(safeDiff).split("\n");
   } catch {
-    return diff.split("\n");
+    return safeDiff.split("\n");
   }
 }
 
@@ -134,25 +167,25 @@ function callTarget(name: string, args: any): string {
   switch (name) {
     case "file_read":
     case "file_write":
-      return String(args?.path ?? "?");
+      return oneLine(args?.path ?? "?");
     case "file_edit": {
       const edits: any[] = args?.edits ?? [];
-      const first = edits[0]?.path ?? "?";
-      return edits.length > 1 ? `${first} ${fg(undefined, "muted", `+${edits.length - 1} more`)}` : String(first);
+      const first = oneLine(edits[0]?.path ?? "?");
+      return edits.length > 1 ? `${first} ${fg(undefined, "muted", `+${edits.length - 1} more`)}` : first;
     }
     case "find":
     case "grep": {
-      const pat = trunc(String(args?.pattern ?? ""));
-      return args?.path ? `${pat} in ${args.path}` : pat;
+      const pat = trunc(oneLine(args?.pattern ?? ""));
+      return args?.path ? `${pat} in ${oneLine(args.path)}` : pat;
     }
     case "shell": {
-      const t = args?.type && args.type !== "oneshot" ? ` · ${args.type}` : "";
-      return `${trunc(String(args?.command ?? ""))}${t}`;
+      const t = args?.type && args.type !== "oneshot" ? ` · ${oneLine(args.type)}` : "";
+      return `${trunc(oneLine(args?.command ?? ""))}${t}`;
     }
     case "shell_write":
-      return `→ session ${args?.session_id ?? "?"}`;
+      return `→ session ${oneLine(args?.session_id ?? "?")}`;
     case "shells":
-      return `${args?.action ?? "?"}${args?.session_id != null ? ` ${args.session_id}` : ""}`;
+      return `${oneLine(args?.action ?? "?")}${args?.session_id != null ? ` ${oneLine(args.session_id)}` : ""}`;
     default:
       return "";
   }
@@ -163,17 +196,18 @@ export function makeToolRenderers(name: string, cap: number, showReason = true):
     renderShell: "self",
 
     renderCall: (args, theme, ctx) => {
-      const reason = showReason && typeof args?.reason === "string" && args.reason.trim() ? args.reason.trim() : undefined;
+      const rawReason = typeof args?.reason === "string" ? oneLine(args.reason) : "";
+      const reason = showReason && rawReason ? rawReason : undefined;
       const bullet = animatedBullet(theme, ctx);
 
       // For file_edit: when multiple files, the "+N more" part needs muted styling with the real theme.
       let target = callTarget(name, args);
       if (name === "file_edit") {
         const edits: any[] = args?.edits ?? [];
-        const first = edits[0]?.path ?? "?";
+        const first = oneLine(edits[0]?.path ?? "?");
         target = edits.length > 1
           ? `${first} ${fg(theme, "muted", `+${edits.length - 1} more`)}`
-          : String(first);
+          : first;
       }
 
       return header(theme, name, target, bullet, reason);
@@ -254,13 +288,18 @@ export function makeToolRenderers(name: string, cap: number, showReason = true):
 
         case "shells": {
           if (Array.isArray(d.sessions)) {
+            const safeSessions = (d.sessions as SessionRow[]).map((s) => ({
+              ...s,
+              kind: oneLine(s.kind),
+              command: oneLine(s.command),
+            }));
             const rows = sessionsTable(
-              d.sessions as SessionRow[],
+              safeSessions,
               (s) => fg(theme, "success", s),   // ▶ running = green
               (s) => fg(theme, "muted", s),      // ✓ done = muted
             );
             return out(
-              dim(`${d.sessions.length} session${d.sessions.length === 1 ? "" : "s"}`),
+              dim(`${safeSessions.length} session${safeSessions.length === 1 ? "" : "s"}`),
               rows.map((r) => fg(theme, "toolOutput", r)),
             );
           }
