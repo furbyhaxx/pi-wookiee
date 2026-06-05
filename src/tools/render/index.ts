@@ -23,9 +23,9 @@ const VERB: Record<string, string> = {
   file_edit: "Update",
   find: "Find",
   grep: "Grep",
-  shell: "Run",
-  shell_write: "Send",
-  shells: "Sessions",
+  shell: "Shell Exec",
+  shell_write: "Shell Input",
+  shells: "List Shells",
 };
 
 type Theme = { fg?: (key: string, s: string) => string; bold?: (s: string) => string } | undefined;
@@ -227,7 +227,8 @@ export function makeToolRenderers(name: string, cap: number, showReason = true):
 
         case "shell": {
           if (d.taskId != null && d.kind) {
-            return out(`${fg(theme, "success", "▶")} ${dim(`task ${d.taskId} started (${d.kind})`)}`);
+            const kindLabel = d.kind === "monitor" ? "Monitor" : "Shell";
+            return out(`${fg(theme, "success", "▶")} ${dim(`${kindLabel} task ${d.taskId} started`)}`);  
           }
           if (d.exitCode !== undefined || d.timedOut) {
             const lines = text.split("\n").slice(1); // drop the "exit N" / "Timed out." prefix line

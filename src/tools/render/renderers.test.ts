@@ -88,7 +88,7 @@ test("shell background start renders a task status, no body", () => {
     content: [{ type: "text", text: "[task 3] started (background). ..." }],
     details: { taskId: 3, kind: "background" },
   });
-  assert.deepEqual(lines, [`  ${CONNECTOR}  ▶ task 3 started (background)`]);
+  assert.deepEqual(lines, [`  ${CONNECTOR}  ▶ Shell task 3 started`]);
 });
 
 test("shells list renders a session table", () => {
