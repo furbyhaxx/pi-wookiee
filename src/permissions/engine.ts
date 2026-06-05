@@ -112,10 +112,88 @@ export interface DecideDeps {
   onAllowAlways?: (category: string, pattern: string) => Promise<void>;
 }
 
+function ruleDeny(ev: Evaluation): Outcome {
+  const why = ev.traces.find((t) => t.decision === "deny");
+  return { decision: "deny", reason: why ? `blocked by rule ${why.category}:${why.pattern}` : "blocked by policy", source: "rule" };
+}
+
+function shellSegments(req: PermissionRequest, matcherParam: string): string[] {
+  return resolveParamValues(req.params, matcherParam).flatMap((command) => splitCommand(command));
+}
+
+function withMatcherValue(req: PermissionRequest, matcherParam: string, value: string): PermissionRequest {
+  return {
+    ...req,
+    params: {
+      ...req.params,
+      [matcherParam]: value,
+    },
+  };
+}
+
+async function decideShellSegments(
+  req: PermissionRequest,
+  config: WookieeConfig,
+  deps: DecideDeps,
+  matcherParam: string,
+): Promise<Outcome> {
+  let source: Outcome["source"] = "rule";
+
+  for (const segment of shellSegments(req, matcherParam)) {
+    const segReq = withMatcherValue(req, matcherParam, segment);
+    const ev = evaluateRules(segReq, config);
+    if (ev.decision === "deny") return ruleDeny(ev);
+    if (ev.decision === "allow") continue;
+
+    const key = grantKey(req.tool, segment);
+    if (deps.grants.has(key)) {
+      if (source === "rule") source = "grant";
+      continue;
+    }
+
+    let suggestion: JudgeVerdict | undefined;
+    if (deps.judge) {
+      const verdict = await deps.judge(segReq, ev.traces);
+      if (verdict.action === "allow") {
+        if (source === "rule") source = "judge";
+        continue;
+      }
+      if (verdict.action === "deny") {
+        return { decision: "deny", reason: verdict.reason, source: "judge" };
+      }
+      suggestion = verdict;
+    }
+
+    if (!deps.hasUI || !deps.prompt) {
+      return { decision: "deny", reason: suggestion?.reason ?? "no UI to confirm this action; denied", source: "no-ui" };
+    }
+
+    const choice = await deps.prompt(segReq, ev, suggestion);
+    if (choice.kind === "allow-once") {
+      deps.grants.add(key);
+      source = "user";
+      continue;
+    }
+    if (choice.kind === "allow-always") {
+      deps.grants.add(key);
+      if (deps.onAllowAlways) await deps.onAllowAlways(choice.category, choice.pattern);
+      source = "user";
+      continue;
+    }
+    return { decision: "deny", reason: choice.reason ?? "denied by user", source: "user" };
+  }
+
+  return { decision: "allow", source };
+}
+
 export async function decide(req: PermissionRequest, config: WookieeConfig, deps: DecideDeps): Promise<Outcome> {
   const tool = config.tools[req.tool];
   if (tool && tool.enabled === false) {
     return { decision: "deny", reason: `tool '${req.tool}' is disabled by wookiee config`, source: "disabled" };
+  }
+
+  if (req.tool === "shell" && tool?.matcher_param) {
+    return decideShellSegments(req, config, deps, tool.matcher_param);
   }
 
   const matcherValue = tool?.matcher_param ? resolveParamValues(req.params, tool.matcher_param).join(", ") : "";
@@ -123,10 +201,7 @@ export async function decide(req: PermissionRequest, config: WookieeConfig, deps
 
   const ev = evaluateRules(req, config);
   if (ev.decision === "allow") return { decision: "allow", source: "rule" };
-  if (ev.decision === "deny") {
-    const why = ev.traces.find((t) => t.decision === "deny");
-    return { decision: "deny", reason: why ? `blocked by rule ${why.category}:${why.pattern}` : "blocked by policy", source: "rule" };
-  }
+  if (ev.decision === "deny") return ruleDeny(ev);
 
   if (deps.grants.has(key)) return { decision: "allow", source: "grant" };
 

@@ -7,6 +7,17 @@ test("derivePattern: commands → token prefix with wildcard", () => {
   assert.equal(derivePattern("shell", "ls"), "ls *");
 });
 
+test("derivePattern: shell prefixes keep useful ssh and sudo context", () => {
+  assert.equal(
+    derivePattern("shell", `ssh -o BatchMode=yes -o ConnectTimeout=8 arnold@host 'echo prod; echo dev'`),
+    "ssh -o BatchMode=yes -o ConnectTimeout=8 arnold@host *",
+  );
+  assert.equal(
+    derivePattern("shell", `sudo -n pct exec 666001 -- sh -lc \"ip addr show\"`),
+    "sudo -n pct exec *",
+  );
+});
+
 test("derivePattern: non-shell → the exact value", () => {
   assert.equal(derivePattern("file_read", "/repo/src/a.ts"), "/repo/src/a.ts");
 });

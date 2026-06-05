@@ -31,20 +31,80 @@ export function matchCommandPrefix(command: string, pattern: string): boolean {
   return cmdTokens.length >= patTokens.length;
 }
 
-const SPLIT_RE = /\s*(?:&&|\|\||[|;\n])\s*/;
-
 /**
- * Split a compound command into segments on shell operators.
- *
- * Known limitation: does not parse quotes/subshells — operators inside quotes
- * (e.g. `echo "a && b"`) are split. The engine errs conservatively (over-split
- * → over-checked against rules), so this cannot cause an under-block.
+ * Split a compound command into segments on shell operators while respecting
+ * single and double quotes plus backslash escapes.
  */
 export function splitCommand(command: string): string[] {
-  return command
-    .split(SPLIT_RE)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+  const out: string[] = [];
+  let buf = "";
+  let quote: "single" | "double" | undefined;
+  let escaped = false;
+
+  const flush = () => {
+    const part = buf.trim();
+    if (part) out.push(part);
+    buf = "";
+  };
+
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!;
+    const next = command[i + 1];
+
+    if (escaped) {
+      buf += ch;
+      escaped = false;
+      continue;
+    }
+
+    if (ch === "\\") {
+      buf += ch;
+      if (quote !== "single") escaped = true;
+      continue;
+    }
+
+    if (quote === "single") {
+      buf += ch;
+      if (ch === "'") quote = undefined;
+      continue;
+    }
+    if (quote === "double") {
+      buf += ch;
+      if (ch === '"') quote = undefined;
+      continue;
+    }
+
+    if (ch === "'") {
+      quote = "single";
+      buf += ch;
+      continue;
+    }
+    if (ch === '"') {
+      quote = "double";
+      buf += ch;
+      continue;
+    }
+
+    if (ch === "&" && next === "&") {
+      flush();
+      i += 1;
+      continue;
+    }
+    if (ch === "|" && next === "|") {
+      flush();
+      i += 1;
+      continue;
+    }
+    if (ch === "|" || ch === ";" || ch === "\n") {
+      flush();
+      continue;
+    }
+
+    buf += ch;
+  }
+
+  flush();
+  return out;
 }
 
 /**

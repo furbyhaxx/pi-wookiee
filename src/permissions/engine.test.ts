@@ -167,3 +167,49 @@ test("decide: allow-always records a grant and calls onAllowAlways with (categor
   assert.equal(added.length, 1);
   assert.deepEqual(always, [["shell", "git push *"]]);
 });
+
+test("decide: shell prompts use the first unresolved segment, not the whole command prefix", async () => {
+  const c = cfg((x) => {
+    shellTool(x);
+    x.permissions.rules.shell = [["set -euo *", "allow"]];
+  });
+  const seen: string[] = [];
+  const out = await decide({
+    tool: "shell",
+    params: { command: "set -euo pipefail\nssh host 'echo prod; echo dev'" },
+    cwd: "/repo",
+  }, c, {
+    grants: { has: () => false, add: () => {} },
+    judge: async () => ({ action: "suggest", reason: "" }),
+    prompt: async (req) => {
+      seen.push(String(req.params.command));
+      return { kind: "allow-once" };
+    },
+    hasUI: true,
+  });
+  assert.equal(out.decision, "allow");
+  assert.deepEqual(seen, ["ssh host 'echo prod; echo dev'"]);
+});
+
+test("decide: shell allow-always can satisfy later matching segments in the same command", async () => {
+  const c = cfg(shellTool);
+  const prompted: string[] = [];
+  const out = await decide({
+    tool: "shell",
+    params: { command: "sudo -n pct exec 666001 -- sh -lc \"ip addr show\"; sudo -n pct exec 666002 -- sh -lc \"ip route show\"" },
+    cwd: "/repo",
+  }, c, {
+    grants: { has: () => false, add: () => {} },
+    judge: async () => ({ action: "suggest", reason: "" }),
+    prompt: async (req) => {
+      prompted.push(String(req.params.command));
+      return { kind: "allow-always", category: "shell", pattern: "sudo -n pct exec *" };
+    },
+    hasUI: true,
+    onAllowAlways: async (category, pattern) => {
+      c.permissions.rules[category] = [...(c.permissions.rules[category] ?? []), [pattern, "allow"]];
+    },
+  });
+  assert.equal(out.decision, "allow");
+  assert.deepEqual(prompted, ['sudo -n pct exec 666001 -- sh -lc "ip addr show"']);
+});

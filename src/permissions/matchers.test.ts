@@ -30,6 +30,17 @@ test("splitCommand splits on shell operators", () => {
   assert.deepEqual(splitCommand("only"), ["only"]);
 });
 
+test("splitCommand respects operators inside quotes", () => {
+  assert.deepEqual(splitCommand(`ssh host 'echo a; echo b && echo c'\necho done`), [
+    `ssh host 'echo a; echo b && echo c'`,
+    "echo done",
+  ]);
+  assert.deepEqual(splitCommand(`sh -lc \"echo a; echo b\" && printf '%s\n' ok`), [
+    `sh -lc \"echo a; echo b\"`,
+    `printf '%s\n' ok`,
+  ]);
+});
+
 test("DANGER_RULES flag rm -rf / and fork bombs as deny", () => {
   const hit = DANGER_RULES.some(([p]) => matchCommandPrefix("rm -rf /", p));
   assert.ok(hit);

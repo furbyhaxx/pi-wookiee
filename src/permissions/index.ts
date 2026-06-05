@@ -1,6 +1,7 @@
 import type { ExtensionAPI, ExtensionContext, ToolCallEvent, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
 import { complete } from "@earendil-works/pi-ai";
 import { appendPermissionRule, parseModelRef, type ConfigStore } from "../config/index.ts";
+import { aliasToolKeys } from "../tools/registry.ts";
 import { createPermissionBus, type MiniBus } from "./bus.ts";
 import { decide, type DecideDeps, type PromptChoice } from "./engine.ts";
 import { GRANT_CUSTOM_TYPE, grantKey, reconstructGrants, type GrantData } from "./grants.ts";
@@ -111,12 +112,20 @@ export function installPermissionEngine(pi: ExtensionAPI, store: ConfigStore): v
           ? async (r, _ev, suggestion) => promptUser(ctx, config, r, suggestion)
           : undefined,
       onAllowAlways: async (category, pattern) => {
+        const nextRules = [...(config.permissions.rules[category] ?? []), [pattern, "allow"] as [string, "allow"]];
+        config.permissions.rules[category] = nextRules;
         await appendPermissionRule({
           cwd: ctx?.cwd ?? process.cwd(),
           category,
           pattern,
           decision: "allow",
         });
+        try {
+          await store.reload();
+          aliasToolKeys(store.get());
+        } catch {
+          // keep the in-memory mutation above even if reload fails
+        }
       },
     };
     return decide(req, config, deps);
